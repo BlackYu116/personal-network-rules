@@ -184,15 +184,39 @@
     if (!/^(?:[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?\.)*[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?$/i.test(s) || /^(MATCH|FINAL|DIRECT|REJECT|AND|OR|NOT|RULE-SET)$/i.test(s)) fail('RULE', '不是支持的域名/IP payload；不要把完整 tower.yaml 或 classical 逻辑规则放进来');
     return s;
   }
+  const SERVER_LINE_RE = /^(?:shadowsocks|vless|anytls|trojan|vmess|http|socks5)\s*=/i;
+  const META_TAG_RE = /(剩余流量|当前流量|流量重置|到期时间|套餐到期|^traffic\s*:|^expire\s*:|traffic remaining|expire date)/i;
+  function normalizeServerLine(s) {
+    return s.replace(/^([a-z0-9]+)\s*=\s*/i, (_, proto) => proto.toLowerCase() + '=');
+  }
+  function extractQXConfigServers(text, opts) {
+    let sec = null;
+    const found = [];
+    for (const raw of text.split(/\r?\n/)) {
+      const s = raw.trim();
+      if (!s || /^(?:[#;]|\/\/)/.test(s)) continue;
+      if (/^\[[a-z_]+\]$/i.test(s)) { sec = s.slice(1, -1).toLowerCase(); continue; }
+      if (sec === 'server_local' && SERVER_LINE_RE.test(s)) {
+        const line = normalizeServerLine(s);
+        const tm = /(?:^|,)\s*tag\s*=\s*([^,\r\n]+)\s*$/i.exec(line);
+        if (tm && META_TAG_RE.test(tm[1].trim())) { notices.add('已去除流量/到期说明占位节点。'); continue; }
+        found.push(line);
+      }
+    }
+    if (!found.length) return null;
+    if (opts.type && opts.type !== 'server') fail('RESOURCE_TYPE', '该 URL 返回节点，应放入服务器资源');
+    if (opts.prefix) fail('NATIVE_OPTION', '原生QX行透传不执行prefix，请在塔台重命名');
+    notices.add('已从完整 QX 机场订阅仅提取节点并忽略自带规则/DNS。');
+    return found.join('\n');
+  }
   function nativeText(text, opts) {
     opts = opts || {};
-    const lines = text.split(/\r?\n/).map(s => s.trim()).filter(s => s && !/^[#;]/.test(s));
-    const servers = /^(?:shadowsocks|vless|anytls|trojan|vmess|http|socks5)=/;
+    const lines = text.split(/\r?\n/).map(s => s.trim()).filter(s => s && !/^(?:[#;]|\/\/)/.test(s));
     const filters = /^(?:host|host-suffix|host-wildcard|host-keyword|ip-cidr|ip6-cidr|ip-asn|geoip|user-agent)\s*,/i;
-    if (lines.length && lines.every(s => servers.test(s))) {
+    if (lines.length && lines.every(s => SERVER_LINE_RE.test(s))) {
       if (opts.type && opts.type !== 'server') fail('RESOURCE_TYPE','原生节点应放入服务器资源');
       if (opts.prefix) fail('NATIVE_OPTION','原生QX行透传不执行prefix，请在塔台重命名');
-      return lines.join('\n');
+      return lines.map(normalizeServerLine).join('\n');
     }
     if (lines.length && lines.every(s => filters.test(s))) {
       if (opts.type && opts.type !== 'filter') fail('RESOURCE_TYPE','原生规则应放入分流资源');
@@ -208,7 +232,11 @@
     for (const k of Object.keys(opts)) if (!knownOpts.has(k)) fail('OPTION','未知解析参数；此解析器不使用其他解析器的参数语法');
     let text = resource.content.replace(/^\uFEFF/, '').trim();
     if (/^(?:<!doctype\s+html|<html|<head|<body)/i.test(text)) fail('HTML', '下载到 HTML 错误/登录页；检查订阅权限、客户端版本和 UA。解析器不能生成缺失的节点');
-    if (/^\s*\[(?:general|policy|dns|server_local|server_remote|filter_local|filter_remote|mitm|rewrite_remote)\]/im.test(text)) fail('FULL_CONFIG', '这是 QX 配置文件。请通过配置文件导入；不要作为服务器或分流资源导入');
+    if (/^\s*\[(?:general|policy|dns|server_local|server_remote|filter_local|filter_remote|mitm|rewrite_remote)\]/im.test(text)) {
+      const extracted = extractQXConfigServers(text, opts);
+      if (extracted !== null) return extracted;
+      fail('FULL_CONFIG', '这是 QX 配置文件。请通过配置文件导入；不要作为服务器或分流资源导入');
+    }
     const native = nativeText(text, opts);
     if (native !== null) return native;
     if (/^[A-Za-z0-9+/_=\-\s]+$/.test(text) && text.replace(/\s/g,'').length > 20) {

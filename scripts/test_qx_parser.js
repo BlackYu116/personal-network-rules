@@ -35,9 +35,20 @@ test('Unsupported SS plugin rejected',()=>error(parseNode({...ss,plugin:'shadow-
 test('Malformed Reality short-id rejected',()=>error(parseNode({...vless,'reality-opts':{'public-key':'A'.repeat(43),'short-id':12}}),'REALITY'));
 test('HTML rejected with sanitized diagnostic',()=>error(run('<!DOCTYPE html><html>PRIVATE_TOKEN</html>').result,'HTML'));
 test('Empty response rejected',()=>error(run(' ').result,'EMPTY'));
-test('Full QX config is not a resource',()=>error(run('[general]\nserver_check_url=https://example.com\n[server_local]\nanytls=example.com:443').result,'FULL_CONFIG'));
+test('Full QX config without servers is rejected',()=>error(run('[general]\nserver_check_url=https://example.com\n[server_local]\n; empty\n[filter_local]\nfinal, direct').result,'FULL_CONFIG'));
 test('Tower template cannot become server or rule resource',()=>error(run(fs.readFileSync(path.join(root,'tower.yaml'),'utf8')).result,'FULL_CONFIG'));
 test('QX full profile cannot become server or rule resource',()=>error(run(fs.readFileSync(path.join(root,'qx/profile.conf'),'utf8')).result,'FULL_CONFIG'));
+test('Full QX airport profile extracts only [server_local] nodes cleanly',()=>{
+  const cfg='[general]\nserver_check_url=https://example.com\n[dns]\ndoh-server=https://dns.example/dns-query\n[server_local]\n// comment\nanytls = example.com:443, password=synthetic, over-tls=true, tag=NodeA\nanytls = example.com:443, password=synthetic, over-tls=true, tag=剩余流量：100GB\n[filter_local]\nhost, blocked.example, reject\nfinal, direct';
+  const r=run(cfg).result;
+  assert.equal(r.content,'anytls=example.com:443, password=synthetic, over-tls=true, tag=NodeA');
+  assert.ok(!r.content.includes('blocked.example')&&!r.content.includes('doh-server'));
+  error(run(cfg,'#type=filter').result,'RESOURCE_TYPE');
+});
+test('Native QX resources with spaced equal sign and // comments pass cleanly',()=>{
+  const v='anytls = example.com:443, password=synthetic, over-tls=true, tag=A';
+  assert.equal(run('// header\n'+v).result.content,'anytls=example.com:443, password=synthetic, over-tls=true, tag=A');
+});
 test('Native QX resources pass unchanged',()=>{const v='anytls=example.com:443, password=synthetic, over-tls=true, tag=A';assert.equal(run(v).result.content,v);});
 test('QX native filter pass-through',()=>{const s='host-suffix, example.com, proxy';assert.equal(run(s).result.content,s);});
 test('Domain payload exact and suffix and wildcard',()=>{const r=run('payload:\n- +.example.com\n- api.example.org\n- "*.example.net"','#policy=Test').result;assert.equal(r.content,'host-suffix, example.com, Test\nhost, api.example.org, Test\nhost-wildcard, *.example.net, Test');});
