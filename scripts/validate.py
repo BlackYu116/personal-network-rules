@@ -436,8 +436,21 @@ assert '+.' not in sr_mod, 'Shadowrocket module must convert +. patterns to *.'
 qx_rules_dir = ROOT / 'qx' / 'rules'
 expected_lists = {p.stem + '.list' for p in (ROOT / 'rules').glob('*.yaml') if p.name != 'apple-news.yaml'} | {'private-ip.list', 'geoip-cn.list'}
 assert {p.name for p in qx_rules_dir.glob('*.list')} == expected_lists, 'qx/rules/*.list mismatch'
-assert (qx_rules_dir / 'geoip-cn.list').read_text().splitlines()[-1] == 'geoip, cn, DIRECT'
+assert (qx_rules_dir / 'geoip-cn.list').read_text().splitlines()[-1] == 'geoip, cn, direct'
 assert (qx_rules_dir / 'private-ip.list').read_text().splitlines()[1:] == QX_LOCAL_PRIVATE_CIDRS
+for list_path in sorted(qx_rules_dir.glob('*.list')):
+    for line_no, raw_line in enumerate(list_path.read_text().splitlines(), 1):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith(('#', ';')):
+            continue
+        fields = [f.strip() for f in stripped.split(',')]
+        assert len(fields) == 3, f'{list_path.name}:{line_no} must have 3 fields (no no-resolve): {stripped}'
+        assert fields[0] in ('host', 'host-suffix', 'host-keyword', 'host-wildcard', 'ip-cidr', 'ip6-cidr', 'geoip'), (
+            f'{list_path.name}:{line_no} invalid rule type: {fields[0]}'
+        )
+        assert fields[2] in ('proxy', 'direct', 'reject'), (
+            f'{list_path.name}:{line_no} policy must be lowercase proxy/direct/reject: {fields[2]}'
+        )
 
 qx_lines = (ROOT / 'qx' / 'filter-remote-snippet.conf').read_text().splitlines()
 qx_remote = [l for l in qx_lines if l.startswith('https://')]
@@ -445,14 +458,15 @@ expected_qx_remote_rules = [r for r in cqx['rules'] if not r.startswith('MATCH,'
 assert len(qx_remote) == len(expected_qx_remote_rules), 'QX filter_remote snippet out of sync with tower-qx.yaml'
 for line, rule in zip(qx_remote, expected_qx_remote_rules):
     parts = rule.split(',')
+    want_policy = {'DIRECT': 'direct', 'REJECT': 'reject'}.get(parts[2], parts[2])
     fields = line.split(', ')
     if parts[0] == 'GEOIP' and parts[1] == 'CN':
         assert fields[0] == f'{REPO_RAW}qx/rules/geoip-cn.list'
-        assert fields[1] == 'tag=geoip-cn' and fields[2] == f'force-policy={parts[2]}'
+        assert fields[1] == 'tag=geoip-cn' and fields[2] == f'force-policy={want_policy}'
         assert 'opt-parser=false' in line
     elif parts[1] == 'private-ip':
         assert fields[0] == f'{REPO_RAW}qx/rules/private-ip.list'
-        assert fields[1] == 'tag=private-ip' and fields[2] == f'force-policy={parts[2]}'
+        assert fields[1] == 'tag=private-ip' and fields[2] == f'force-policy={want_policy}'
         assert 'opt-parser=false' in line
     else:
         provider_url = cqx['rule-providers'][parts[1]]['url']
@@ -461,34 +475,43 @@ for line, rule in zip(qx_remote, expected_qx_remote_rules):
             assert fields[0] == expected_url and 'opt-parser=false' in line, f'Native QX list expected for {parts[1]}'
         else:
             assert fields[0] == provider_url and 'opt-parser=true' in line, f'QX URL mismatch: {parts[1]}'
-        assert fields[1] == f'tag={parts[1]}' and fields[2] == f'force-policy={parts[2]}'
+        assert fields[1] == f'tag={parts[1]}' and fields[2] == f'force-policy={want_policy}'
     assert all(x in line for x in ['update-interval=86400', 'enabled=true'])
 
 assert f'resource_parser_url = {REPO_RAW}qx/resource-parser.js' in qx_lines
 local_section = [l for l in qx_lines[qx_lines.index('[filter_local]') + 1:] if l and not l.startswith('#')]
 assert local_section == [f'final, {G}'], 'QX [filter_local] must contain only final fallback'
 
+
+def assert_valid_qx_exclusion_list(excl_str, source_label):
+    entries = [e.strip() for e in excl_str.split(',') if e.strip()]
+    assert entries, f'Empty dns_exclusion_list in {source_label}'
+    for req in [
+        '*.cmpassport.com',
+        'captive.apple.com',
+        '*.captive.apple.com',
+        '*.pub.3gppnetwork.org',
+        '*.wifi.t-mobile.com',
+        '*.push.apple.com',
+    ]:
+        assert req in entries, f'Missing {req} in {source_label}'
+    for item in entries:
+        assert '+.' not in item, f'Clash +. syntax disallowed in {source_label}: {item}'
+        if '*' in item:
+            assert item.startswith('*.') and '*' not in item[2:], (
+                f'Unsupported wildcard pattern in QX dns_exclusion_list ({source_label}): {item}'
+            )
+
+
 qx_dns = (ROOT / 'qx' / 'dns-snippet.conf').read_text()
 qx_dns_lines = [l.strip() for l in qx_dns.splitlines() if l.strip() and not l.strip().startswith('#')]
 assert '[general]' in qx_dns_lines and '[dns]' in qx_dns_lines
-excl_idx = next(i for i, l in enumerate(qx_dns_lines) if l.replace(' ', '').startswith('dns_exclusion_list='))
-assert qx_dns_lines.index('[general]') < excl_idx < qx_dns_lines.index('[dns]')
+excl_line = next(l for l in qx_dns_lines if l.replace(' ', '').startswith('dns_exclusion_list='))
+assert qx_dns_lines.index('[general]') < qx_dns_lines.index(excl_line) < qx_dns_lines.index('[dns]')
 assert 'domain-server=' not in qx_dns and 'no-system' not in qx_dns_lines
 assert not any(l.startswith('doh-server') for l in qx_dns_lines)
-for req in [
-    'no-ipv6',
-    'server = 223.5.5.5',
-    'server = 119.29.29.29',
-    'server = /*.cn/223.5.5.5',
-    'server = /captive.apple.com/system',
-    '*.cmpassport.com',
-    'captive.apple.com',
-    '*.captive.apple.com',
-    '*.pub.3gppnetwork.org',
-    '*.wifi.t-mobile.com',
-    '*.push.apple.com',
-    'stun.*',
-]:
+assert_valid_qx_exclusion_list(excl_line.split('=', 1)[1], 'qx/dns-snippet.conf')
+for req in ['no-ipv6', 'server = 223.5.5.5', 'server = 119.29.29.29', 'server = /*.cn/223.5.5.5', 'server = /captive.apple.com/system']:
     assert req in qx_dns, f'Missing {req} in qx/dns-snippet.conf'
 
 # Verify 1-link complete QX profile qx/profile.conf stays synchronized.
@@ -543,18 +566,7 @@ assert gen_kv.get('server_check_url') == 'http://www.gstatic.com/generate_204'
 assert gen_kv.get('resource_parser_url') == f'{REPO_RAW}qx/resource-parser.js'
 assert gen_kv.get('excluded_routes') == '192.168.0.0/16, 172.16.0.0/12, 100.64.0.0/10, 10.0.0.0/8'
 assert gen_kv.get('icmp_auto_reply') == 'true'
-excl_val = gen_kv.get('dns_exclusion_list', '')
-assert '+.' not in excl_val, 'qx/profile.conf dns_exclusion_list must not contain +. patterns'
-for req in [
-    '*.cmpassport.com',
-    'captive.apple.com',
-    '*.captive.apple.com',
-    '*.pub.3gppnetwork.org',
-    '*.wifi.t-mobile.com',
-    '*.push.apple.com',
-    'stun.*',
-]:
-    assert req in excl_val, f'Missing {req} in qx/profile.conf dns_exclusion_list'
+assert_valid_qx_exclusion_list(gen_kv.get('dns_exclusion_list', ''), 'qx/profile.conf')
 
 dns_sec = qx_sections['dns']
 for req in ['no-ipv6', 'server = 223.5.5.5', 'server = 119.29.29.29', 'server = /*.cn/223.5.5.5', 'server = /captive.apple.com/system']:
@@ -563,29 +575,56 @@ assert 'no-system' not in dns_sec
 assert not any(l.startswith(('doh-server', 'domain-server')) for l in dns_sec)
 
 policy_sec = qx_sections['policy']
-assert len(policy_sec) == len(c['proxy-groups']), 'qx/profile.conf [policy] count mismatch'
-for line, group in zip(policy_sec, c['proxy-groups']):
+expected_regex_groups = [
+    '🌐 出口-默认',
+    '🇭🇰 出口-香港',
+    '🇺🇸 出口-美国',
+    '🇸🇬 出口-新加坡',
+    '🏦 出口-金融',
+    '🪙 出口-Crypto',
+    '🤖 出口-AI',
+]
+assert len(policy_sec) == len(expected_regex_groups) + len(EXPECTED_GROUPS), (
+    f'qx/profile.conf [policy] count mismatch: {len(policy_sec)}'
+)
+defined_policies = set()
+business_defaults = {}
+for line in policy_sec:
     assert line.startswith('static = '), f'Expected static = in [policy]: {line}'
     parts = [p.strip() for p in line[len('static = '):].split(',')]
-    name = parts[0]
-    assert name == group['name'], f'qx/profile.conf policy order mismatch: {name} != {group["name"]}'
-    candidates = parts[1:]
-    if name == ADS:
-        assert 'server-tag-regex=.+' not in candidates, 'Ad filter must not include server-tag-regex=.+'
+    name, candidates = parts[0], parts[1:]
+    assert name not in defined_policies, f'Duplicate QX policy group: {name}'
+    if any('server-tag-regex=' in c_item for c_item in candidates):
+        # Pure regex node-selector group: must never mix explicit policies with server-tag-regex=.
+        assert candidates == ['server-tag-regex=.+'], f'Mixed regex/explicit policy forbidden in QX: {line}'
+        assert name in expected_regex_groups, f'Unexpected regex policy group: {name}'
     else:
-        assert candidates[-1] == 'server-tag-regex=.+', f'{name} missing trailing server-tag-regex=.+'
+        assert candidates, f'Empty candidates for QX policy {name}'
+        for cand in candidates:
+            assert cand in ('direct', 'reject') or cand in defined_policies, (
+                f'Forward/unknown policy reference {cand!r} in {name!r} (must be direct/reject or declared earlier)'
+            )
+        business_defaults[name] = candidates[0]
+    defined_policies.add(name)
+
+assert set(business_defaults) == EXPECTED_GROUPS, 'qx/profile.conf business policy set mismatch'
+for name, first in business_defaults.items():
     if name in DEFAULT_DIRECT_GROUPS:
-        assert candidates[0] == 'direct', f'{name} must default to direct in qx/profile.conf'
+        assert first == 'direct', f'{name} must default to direct in qx/profile.conf'
     elif name in (FT, WB, TG):
-        assert candidates[0] == BK, f'{name} must default to {BK} in qx/profile.conf'
+        assert first == BK, f'{name} must default to {BK} in qx/profile.conf'
     else:
-        assert candidates[0] == 'reject', f'{name} must default to reject in qx/profile.conf'
+        assert first == 'reject', f'{name} must default to reject in qx/profile.conf'
 
 assert qx_sections['filter_remote'] == qx_remote, 'qx/profile.conf [filter_remote] out of sync with snippet'
+for line in qx_sections['filter_remote']:
+    fp = next(p.strip()[len('force-policy='):] for p in line.split(',') if p.strip().startswith('force-policy='))
+    assert fp in ('direct', 'reject') or fp in defined_policies, f'Invalid force-policy={fp!r} in qx/profile.conf'
 assert qx_sections['filter_local'] == [f'final, {G}'], 'qx/profile.conf [filter_local] must contain only final fallback'
 assert any(
-    l.startswith(f'event-interaction {REPO_RAW}qx/exit-check.js') for l in qx_sections['task_local']
-), 'Missing exit-check.js in qx/profile.conf [task_local]'
+    l.startswith(f'event-interaction {REPO_RAW}qx/exit-check.js') and 'enabled=true' in l
+    for l in qx_sections['task_local']
+), 'Missing enabled=true exit-check.js in qx/profile.conf [task_local]'
 
 assert 'microsoft' not in c['rule-providers'] and 'personal-apple-news' not in c['rule-providers']
 
