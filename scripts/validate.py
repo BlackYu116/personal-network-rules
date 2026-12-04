@@ -507,8 +507,23 @@ for raw_line in qx_profile_path.read_text().splitlines():
         assert current_section is not None, f'Line outside section in qx/profile.conf: {stripped}'
         qx_sections[current_section].append(stripped)
 
-for req_sec in ['general', 'dns', 'policy', 'filter_remote', 'filter_local', 'task_local']:
-    assert req_sec in qx_sections, f'Missing [{req_sec}] in qx/profile.conf'
+expected_qx_sections = [
+    'general',
+    'dns',
+    'policy',
+    'server_remote',
+    'filter_remote',
+    'rewrite_remote',
+    'server_local',
+    'filter_local',
+    'rewrite_local',
+    'task_local',
+    'http_backend',
+    'mitm',
+]
+assert list(qx_sections.keys()) == expected_qx_sections, (
+    f'qx/profile.conf sections mismatch: {list(qx_sections.keys())}'
+)
 
 gen_kv = {}
 for line in qx_sections['general']:
