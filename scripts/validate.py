@@ -432,55 +432,107 @@ for req in ['#!name=', 'ipv6 = false', 'skip-proxy = %APPEND%', 'always-real-ip 
     assert req in sr_mod, f'Missing {req} in shadowrocket/stability.sgmodule'
 assert '+.' not in sr_mod, 'Shadowrocket module must convert +. patterns to *.'
 
-# Verify pre-compiled QX native lists and snippet.
+# Verify pre-compiled self-hosted QX native lists and snippet.
 qx_rules_dir = ROOT / 'qx' / 'rules'
-expected_lists = {p.stem + '.list' for p in (ROOT / 'rules').glob('*.yaml') if p.name != 'apple-news.yaml'} | {'private-ip.list', 'geoip-cn.list'}
-assert {p.name for p in qx_rules_dir.glob('*.list')} == expected_lists, 'qx/rules/*.list mismatch'
-assert (qx_rules_dir / 'geoip-cn.list').read_text().splitlines()[-1] == 'geoip, cn, direct'
-assert (qx_rules_dir / 'private-ip.list').read_text().splitlines()[1:] == QX_LOCAL_PRIVATE_CIDRS
-for list_path in sorted(qx_rules_dir.glob('*.list')):
+expected_lists = {'routing.list', 'ads.list', 'cn-direct.list'}
+assert {p.name for p in qx_rules_dir.glob('*.list')} == expected_lists, 'qx/rules/*.list must contain only 3 bundled lists'
+
+compiled_qx_lists = {}
+for fname in sorted(expected_lists):
+    list_path = qx_rules_dir / fname
+    entries = []
+    seen_list_keys = set()
+    seen_ip_in_list = False
     for line_no, raw_line in enumerate(list_path.read_text().splitlines(), 1):
         stripped = raw_line.strip()
         if not stripped or stripped.startswith(('#', ';')):
             continue
         fields = [f.strip() for f in stripped.split(',')]
-        assert len(fields) == 3, f'{list_path.name}:{line_no} must have 3 fields (no no-resolve): {stripped}'
-        assert fields[0] in ('host', 'host-suffix', 'host-keyword', 'host-wildcard', 'ip-cidr', 'ip6-cidr', 'geoip'), (
-            f'{list_path.name}:{line_no} invalid rule type: {fields[0]}'
+        assert len(fields) == 3, f'{fname}:{line_no} must have 3 fields (no no-resolve): {stripped}'
+        rtype, val, pol = fields
+        assert rtype in ('host', 'host-suffix', 'host-keyword', 'host-wildcard', 'ip-cidr', 'ip6-cidr', 'geoip'), (
+            f'{fname}:{line_no} invalid rule type: {rtype}'
         )
-        assert fields[2] in ('proxy', 'direct', 'reject'), (
-            f'{list_path.name}:{line_no} policy must be lowercase proxy/direct/reject: {fields[2]}'
-        )
+        assert (rtype, val) not in seen_list_keys, f'Duplicate pattern {(rtype, val)} in {fname}:{line_no}'
+        seen_list_keys.add((rtype, val))
+        if fname == 'routing.list':
+            assert rtype in ('host', 'host-suffix', 'host-wildcard'), f'Unexpected non-domain rule in routing.list: {stripped}'
+            assert pol in ('direct', 'reject') or pol in EXPECTED_GROUPS, (
+                f'routing.list:{line_no} invalid policy {pol!r}'
+            )
+        elif fname == 'ads.list':
+            assert rtype in ('host', 'host-suffix', 'host-wildcard'), f'Unexpected non-domain rule in ads.list: {stripped}'
+            assert pol == 'proxy', f'ads.list:{line_no} must use placeholder proxy: {pol}'
+        elif fname == 'cn-direct.list':
+            if rtype in ('ip-cidr', 'ip6-cidr', 'geoip'):
+                seen_ip_in_list = True
+            else:
+                assert not seen_ip_in_list, f'cn-direct.list:{line_no} domain rule after IP/GEOIP: {stripped}'
+            assert pol == 'direct', f'cn-direct.list:{line_no} must use lowercase direct: {pol}'
+        entries.append((rtype, val, pol))
+    compiled_qx_lists[fname] = entries
+
+cn_lines_raw = (qx_rules_dir / 'cn-direct.list').read_text().splitlines()
+assert cn_lines_raw[-1] == 'geoip, cn, direct'
+assert cn_lines_raw[-1 - len(QX_LOCAL_PRIVATE_CIDRS):-1] == QX_LOCAL_PRIVATE_CIDRS
 
 qx_lines = (ROOT / 'qx' / 'filter-remote-snippet.conf').read_text().splitlines()
 qx_remote = [l for l in qx_lines if l.startswith('https://')]
-expected_qx_remote_rules = [r for r in cqx['rules'] if not r.startswith('MATCH,')]
-assert len(qx_remote) == len(expected_qx_remote_rules), 'QX filter_remote snippet out of sync with tower-qx.yaml'
-for line, rule in zip(qx_remote, expected_qx_remote_rules):
-    parts = rule.split(',')
-    want_policy = {'DIRECT': 'direct', 'REJECT': 'reject'}.get(parts[2], parts[2])
-    fields = line.split(', ')
-    if parts[0] == 'GEOIP' and parts[1] == 'CN':
-        assert fields[0] == f'{REPO_RAW}qx/rules/geoip-cn.list'
-        assert fields[1] == 'tag=geoip-cn' and fields[2] == f'force-policy={want_policy}'
-        assert 'opt-parser=false' in line
-    elif parts[1] == 'private-ip':
-        assert fields[0] == f'{REPO_RAW}qx/rules/private-ip.list'
-        assert fields[1] == 'tag=private-ip' and fields[2] == f'force-policy={want_policy}'
-        assert 'opt-parser=false' in line
-    else:
-        provider_url = cqx['rule-providers'][parts[1]]['url']
-        if provider_url.startswith(f'{REPO_RAW}rules/'):
-            expected_url = f'{REPO_RAW}qx/rules/{Path(provider_url).stem}.list'
-            assert fields[0] == expected_url and 'opt-parser=false' in line, f'Native QX list expected for {parts[1]}'
-        else:
-            assert fields[0] == provider_url and 'opt-parser=true' in line, f'QX URL mismatch: {parts[1]}'
-        assert fields[1] == f'tag={parts[1]}' and fields[2] == f'force-policy={want_policy}'
-    assert all(x in line for x in ['update-interval=86400', 'enabled=true'])
+expected_qx_remote = [
+    f'{REPO_RAW}qx/rules/routing.list, tag=核心分流, update-interval=86400, opt-parser=false, enabled=true',
+    f'{REPO_RAW}qx/rules/ads.list, tag=广告过滤, force-policy=🛑 广告过滤, update-interval=86400, opt-parser=false, enabled=true',
+    f'{REPO_RAW}qx/rules/cn-direct.list, tag=国内直连, force-policy=direct, update-interval=86400, opt-parser=false, enabled=true',
+]
+assert qx_remote == expected_qx_remote, 'QX filter_remote must contain exact 3 self-hosted opt-parser=false lists'
+for line in qx_remote:
+    url = line.split(',', 1)[0].strip()
+    assert url.startswith(f'{REPO_RAW}qx/rules/'), f'External filter_remote URL disallowed: {url}'
+    assert '!' not in url, f'Special ! character disallowed in QX URL: {url}'
+    assert 'opt-parser=false' in line
 
 assert f'resource_parser_url = {REPO_RAW}qx/resource-parser.js' in qx_lines
 local_section = [l for l in qx_lines[qx_lines.index('[filter_local]') + 1:] if l and not l.startswith('#')]
 assert local_section == [f'final, {G}'], 'QX [filter_local] must contain only final fallback'
+
+# Simulate compiled native QX .list routing on all 597 test cases and verify parity with tower-qx.yaml.
+qx_compiled_flat = (
+    compiled_qx_lists['routing.list']
+    + [(rt, val, ADS) for rt, val, _ in compiled_qx_lists['ads.list']]
+    + compiled_qx_lists['cn-direct.list']
+)
+
+
+def route_qx_compiled(host, geoip_cn_ips=()):
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    for rtype, val, pol in qx_compiled_flat:
+        if rtype == 'host':
+            match = host == val
+        elif rtype == 'host-suffix':
+            match = host == val or host.endswith('.' + val)
+        elif rtype == 'host-wildcard':
+            pattern = '^' + re.escape(val).replace(r'\*', '.*').replace(r'\?', '.') + '$'
+            match = re.match(pattern, host) is not None
+        elif rtype in ('ip-cidr', 'ip6-cidr'):
+            match = ip is not None and ip in ipaddress.ip_network(val)
+        elif rtype == 'geoip' and val == 'cn':
+            match = host in geoip_cn_ips or (ip is not None and any(ip in net for net in sets['cn-ip']))
+        else:
+            raise AssertionError(f'Unexpected rule type {rtype}')
+        if match:
+            return pol
+    return G
+
+
+for host, want in cases.items():
+    want_qx = {'DIRECT': 'direct', 'REJECT': 'reject'}.get(want, want)
+    got_qx = route_qx_compiled(host)
+    assert got_qx == want_qx, ('QX compiled .list', host, got_qx, want_qx)
+assert route_qx_compiled('223.5.5.5') == 'direct'
+assert route_qx_compiled('1.1.1.1') == G
+assert route_qx_compiled('unlisted-domestic-cdn.example', geoip_cn_ips={'unlisted-domestic-cdn.example'}) == 'direct'
 
 
 def assert_valid_qx_exclusion_list(excl_str, source_label):
@@ -618,8 +670,9 @@ for name, first in business_defaults.items():
 
 assert qx_sections['filter_remote'] == qx_remote, 'qx/profile.conf [filter_remote] out of sync with snippet'
 for line in qx_sections['filter_remote']:
-    fp = next(p.strip()[len('force-policy='):] for p in line.split(',') if p.strip().startswith('force-policy='))
-    assert fp in ('direct', 'reject') or fp in defined_policies, f'Invalid force-policy={fp!r} in qx/profile.conf'
+    fp_parts = [p.strip()[len('force-policy='):] for p in line.split(',') if p.strip().startswith('force-policy=')]
+    for fp in fp_parts:
+        assert fp in ('direct', 'reject') or fp in defined_policies, f'Invalid force-policy={fp!r} in qx/profile.conf'
 assert qx_sections['filter_local'] == [f'final, {G}'], 'qx/profile.conf [filter_local] must contain only final fallback'
 assert any(
     l.startswith(f'event-interaction {REPO_RAW}qx/exit-check.js') and 'enabled=true' in l

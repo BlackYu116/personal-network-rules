@@ -55,11 +55,11 @@
 1. **下载 1 条完整配置（唯一需要粘贴的链接）**：
    - 打开 QX「设置 → 配置文件 → 下载」，粘贴下方 URL 并启用：
      `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf`
-   - 已全部内置：7 个纯节点出口组（`🌐 出口-默认`、`🇭🇰 出口-香港`、`🇺🇸 出口-美国`、`🇸🇬 出口-新加坡`、`🏦 出口-金融`、`🪙 出口-Crypto`、`🤖 出口-AI`，用纯 `server-tag-regex=.+` 接收你加的节点）+ 18 个业务策略组、22 个预编译原生 `.list` 规则（`opt-parser=false`，常驻内存仅 15–20 MB）、`private-ip` / `geoip-cn` 置底、`excluded_routes`（LAN/NAS/Tailscale 不进隧道）、`dns_exclusion_list`（Tello ePDG / Captive Portal / Apple Push / NTP 走真实 IP）、`resource-parser.js` 与 `exit-check.js`。
+   - 已全部内置：7 个纯节点出口组（`🌐 出口-默认`、`🇭🇰 出口-香港`、`🇺🇸 出口-美国`、`🇸🇬 出口-新加坡`、`🏦 出口-金融`、`🪙 出口-Crypto`、`🤖 出口-AI`，用纯 `server-tag-regex=.+` 接收你加的节点）+ 18 个业务策略组、**3 个全部托管在你自己 GitHub 仓库的预编译原生 `.list` 规则**（[routing.list](../qx/rules/routing.list)、[ads.list](../qx/rules/ads.list)、[cn-direct.list](../qx/rules/cn-direct.list)，全部 `opt-parser=false`、无需跨站拉 MetaCubeX 或跑 JS 解析器，常驻内存仅 15–20 MB，GitHub Actions 每周自动同步上游）、`excluded_routes`（LAN/NAS/Tailscale 不进隧道）、`dns_exclusion_list`（Tello ePDG / Captive Portal / Apple Push / NTP 走真实 IP）、`resource-parser.js` 与 `exit-check.js`。
 2. **在 QX 图形界面加机场并选好出口**：
    - 打开 QX「节点 → 引用 → `+`」，粘贴你的机场订阅链接并更新节点（若机场返回 Clash YAML 等非 QX 原生格式，开启该引用里的「资源解析器」开关即可自动解析）。
    - 回到主界面策略组：先到 7 个 `出口-*` 组按地区/用途挑好固定节点（每个机场不用每组都改，只选你用得到的），再把要用的业务组从 `reject` 切换到对应的出口（例如 `🌍 海外默认 -> 🌐 出口-默认`，`🤖 AI / X -> 🤖 出口-AI`）。
-   - 点一次「更新全部资源」，一次性拉齐全部 34 条远程规则（规则默认走 `🌍 海外默认`，选好出口后即可顺利拉取）。
+   - 点一次「更新全部资源」，即可一键拉齐这 3 条自己仓库的原生 `.list`。
 3. **全球旅居免改配置**：
    - 本配置故意不开启 `no-system` 与全局 `doh-server`，保留系统 DNS 自动切换能力：在国内自动用宽带 DNS + `223.5.5.5` / `119.29.29.29`；出国（如日本）只需在首页把 `🌍 海外默认` 一键改为 `direct`，当地网络与酒店认证页直接用日本本地 DNS，中国网站仍走 `223.5.5.5`，所有代理组继续在远端节点解析，**全程不改一行配置文件**。
 

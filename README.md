@@ -6,7 +6,7 @@
 
 | 用途 / 客户端 | 类型 | 直接可用的 GitHub Raw URL |
 |---|---|---|
-| **Quantumult X 一键完整配置（推荐）** | 下载即用完整配置（0 剪贴、出国免改 DNS） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf` |
+| **Quantumult X 一键完整配置（推荐）** | 下载即用完整配置（3 条自托管原生规则、零外部依赖） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf` |
 | **塔台导入：Clash / Mihomo 满血版** | 规则方案（ClashMac / OpenClash） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower.yaml` |
 | **塔台导入：iOS 轻稳版** | 规则方案（Shadowrocket / 塔台直导 QX） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower-qx.yaml` |
 | **OpenClash 稳态调优模块（推荐）** | `.conf` 覆写上传（兼容 Tailscale） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-stability.conf` |
