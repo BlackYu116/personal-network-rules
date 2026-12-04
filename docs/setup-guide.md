@@ -55,12 +55,15 @@
 1. **下载 1 条完整配置（唯一需要粘贴的链接）**：
    - 打开 QX「设置 → 配置文件 → 下载」，粘贴下方 URL 并启用：
      `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf`
-   - 已全部内置：7 个纯节点出口组（`🌐 出口-默认`、`🇭🇰 出口-香港`、`🇺🇸 出口-美国`、`🇸🇬 出口-新加坡`、`🏦 出口-金融`、`🪙 出口-Crypto`、`🤖 出口-AI`，用纯 `server-tag-regex=.+` 接收你加的节点）+ 18 个业务策略组、**3 个全部托管在你自己 GitHub 仓库的预编译原生 `.list` 规则**（[routing.list](../qx/rules/routing.list)、[ads.list](../qx/rules/ads.list)、[cn-direct.list](../qx/rules/cn-direct.list)，全部 `opt-parser=false`、无需跨站拉 MetaCubeX 或跑 JS 解析器，常驻内存仅 15–20 MB，GitHub Actions 每周自动同步上游）、`excluded_routes`（LAN/NAS/Tailscale 不进隧道）、`dns_exclusion_list`（Tello ePDG / Captive Portal / Apple Push / NTP 走真实 IP）、`resource-parser.js` 与 `exit-check.js`。
-2. **在 QX 图形界面加机场并选好出口**：
-   - 打开 QX「节点 → 引用 → `+`」，粘贴你的机场订阅链接并更新节点（若机场返回 Clash YAML 或**自带 `[general]`/`[filter_local]` 的完整 QX 订阅**，开启该引用里的「资源解析器」开关即可自动只抽节点、不混入机场规则）。
-   - **首次更新注意**：因初始 `🌍 海外默认` 默认为 `reject` 防误连，第一次添加机场或更新规则时，请先临时关闭 QX 主开关（或先把 `🌍 海外默认` 切为 `direct`），拉取完节点再切回正常使用。
-   - 回到主界面策略组：先到 7 个 `出口-*` 组按地区/用途挑好固定节点（每个机场不用每组都改，只选你用得到的），再把要用的业务组从 `reject` 切换到对应的出口（例如 `🌍 海外默认 -> 🌐 出口-默认`，`🤖 AI / X -> 🤖 出口-AI`）。
-   - 点一次「更新全部资源」，即可一键拉齐这 3 条自己仓库的原生 `.list`。
+   - 已全部内置：
+     - **KOP-XIAO 标准资源解析器**（通过 `fastly.jsdelivr.net` 国内外直连，全协议与各类机场订阅原生支持）；
+     - 7 个纯节点出口组（`🌐 出口-默认`、`🇭🇰 出口-香港`、`🇺🇸 出口-美国`、`🇸🇬 出口-新加坡`、`🏦 出口-金融`、`🪙 出口-Crypto`、`🤖 出口-AI`）+ 18 个业务策略组（默认直指各自专属 `出口-*`，不用逐个从 `reject` 翻开关）；
+     - **3 个全部托管在你自己 GitHub 仓库的预编译原生 `.list` 规则**（[routing.list](../qx/rules/routing.list)、[ads.list](../qx/rules/ads.list)、[cn-direct.list](../qx/rules/cn-direct.list)，全部 `opt-parser=false`、无需跑规则解析器，常驻内存仅 15–20 MB，GitHub Actions 每周自动同步上游）；
+     - `excluded_routes`、`dns_exclusion_list`、`fallback_udp_policy = reject`、`server_check_timeout = 3000` 与 [exit-check.js](../qx/exit-check.js)。
+2. **加好你的节点 / 订阅后只需选 7 个 `出口-*`**：
+   - 按你自己的方式在 QX「节点」里加好自用节点或订阅（如加非原生 QX 订阅，开启卡片里的「资源解析器」即可）。
+   - 回到主界面策略组，只需在顶部的 7 个 `出口-*` 组选好固定节点，下面 18 个业务组会自动跟随对应出口，立即全线可用。
+   - 点一次「更新全部资源」，拉齐 3 条自托管 `.list` 规则即可。
 3. **全球旅居免改配置**：
    - 本配置故意不开启 `no-system` 与全局 `doh-server`，保留系统 DNS 自动切换能力：在国内自动用宽带 DNS + `223.5.5.5` / `119.29.29.29`；出国（如日本）只需在首页把 `🌍 海外默认` 一键改为 `direct`，当地网络与酒店认证页直接用日本本地 DNS，中国网站仍走 `223.5.5.5`，所有代理组继续在远端节点解析，**全程不改一行配置文件**。
 

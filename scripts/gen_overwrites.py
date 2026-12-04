@@ -22,6 +22,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 REPO_RAW = 'https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/'
 CN_LIGHT_URL = 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/geolocation-cn.yaml'
+KOP_XIAO_PARSER_URL = 'https://fastly.jsdelivr.net/gh/KOP-XIAO/QuantumultX@master/Scripts/resource-parser.js'
 PROVIDER_KEYS = ['type', 'behavior', 'format', 'url', 'path', 'interval', 'proxy']
 
 QX_CARRIER_DNS_EXCLUSIONS = [
@@ -451,7 +452,7 @@ def build_qx_filter_remote_snippet(qx_cfg):
         '# 全部规则已预编译为 3 个原生 qx/rules/*.list（opt-parser=false，零 JS 解析开支、零外部仓库依赖）。',
         '',
         '[general]',
-        f'resource_parser_url = {REPO_RAW}qx/resource-parser.js',
+        f'resource_parser_url = {KOP_XIAO_PARSER_URL}',
         '',
         '[filter_remote]',
         *remote_lines,
@@ -479,23 +480,23 @@ def build_qx_profile(c, qx_cfg, dns_override):
         '🤖 出口-AI',
     ]
     business_groups = [
-        ('🌍 海外默认', ['reject', '🌐 出口-默认', 'direct']),
+        ('🌍 海外默认', ['🌐 出口-默认', 'direct', 'reject']),
         ('🍎 Apple CDN', ['direct', '🌍 海外默认', 'reject']),
-        ('🏦 银行-内地', ['direct', 'reject', '🌐 出口-默认']),
-        ('🏦 银行-香港', ['reject', '🇭🇰 出口-香港', '🌍 海外默认', 'direct']),
-        ('🏦 银行-美国', ['reject', '🇺🇸 出口-美国', '🌍 海外默认', 'direct']),
-        ('🏦 银行-新加坡', ['reject', '🇸🇬 出口-新加坡', '🌍 海外默认', 'direct']),
-        ('🏦 金融', ['reject', '🏦 出口-金融', '🇭🇰 出口-香港', '🇺🇸 出口-美国', '🇸🇬 出口-新加坡', '🌍 海外默认', 'direct']),
-        ('🇭🇰 香港服务', ['reject', '🇭🇰 出口-香港', '🏦 银行-香港', '🌍 海外默认', 'direct']),
-        ('🇺🇸 美国服务', ['reject', '🇺🇸 出口-美国', '🏦 银行-美国', '🌍 海外默认', 'direct']),
-        ('📈 券商-香港', ['reject', '🇭🇰 出口-香港', '🏦 银行-香港', '🌍 海外默认', 'direct']),
-        ('📈 券商-美国', ['reject', '🇺🇸 出口-美国', '🏦 银行-美国', '🌍 海外默认', 'direct']),
-        ('📈 券商-新加坡', ['reject', '🇸🇬 出口-新加坡', '🏦 银行-新加坡', '🌍 海外默认', 'direct']),
-        ('📈 富途/Moomoo', ['📈 券商-香港', '📈 券商-美国', '📈 券商-新加坡', '🏦 金融', 'reject', 'direct']),
-        ('📈 Webull', ['📈 券商-香港', '📈 券商-美国', '📈 券商-新加坡', '🏦 金融', 'reject', 'direct']),
-        ('📈 Tiger', ['📈 券商-香港', '📈 券商-美国', '📈 券商-新加坡', '🏦 金融', 'reject', 'direct']),
-        ('🪙 Crypto', ['reject', '🪙 出口-Crypto', '🌍 海外默认', 'direct']),
-        ('🤖 AI / X', ['reject', '🤖 出口-AI', '🌍 海外默认', 'direct']),
+        ('🏦 银行-内地', ['direct', '🌍 海外默认', 'reject']),
+        ('🏦 银行-香港', ['🇭🇰 出口-香港', '🌍 海外默认', 'direct', 'reject']),
+        ('🏦 银行-美国', ['🇺🇸 出口-美国', '🌍 海外默认', 'direct', 'reject']),
+        ('🏦 银行-新加坡', ['🇸🇬 出口-新加坡', '🌍 海外默认', 'direct', 'reject']),
+        ('🏦 金融', ['🏦 出口-金融', '🇭🇰 出口-香港', '🇺🇸 出口-美国', '🇸🇬 出口-新加坡', '🌍 海外默认', 'direct', 'reject']),
+        ('🇭🇰 香港服务', ['🇭🇰 出口-香港', '🏦 银行-香港', '🌍 海外默认', 'direct', 'reject']),
+        ('🇺🇸 美国服务', ['🇺🇸 出口-美国', '🏦 银行-美国', '🌍 海外默认', 'direct', 'reject']),
+        ('📈 券商-香港', ['🇭🇰 出口-香港', '🏦 银行-香港', '🌍 海外默认', 'direct', 'reject']),
+        ('📈 券商-美国', ['🇺🇸 出口-美国', '🏦 银行-美国', '🌍 海外默认', 'direct', 'reject']),
+        ('📈 券商-新加坡', ['🇸🇬 出口-新加坡', '🏦 银行-新加坡', '🌍 海外默认', 'direct', 'reject']),
+        ('📈 富途/Moomoo', ['📈 券商-香港', '📈 券商-美国', '📈 券商-新加坡', '🏦 金融', 'direct', 'reject']),
+        ('📈 Webull', ['📈 券商-香港', '📈 券商-美国', '📈 券商-新加坡', '🏦 金融', 'direct', 'reject']),
+        ('📈 Tiger', ['📈 券商-香港', '📈 券商-美国', '📈 券商-新加坡', '🏦 金融', 'direct', 'reject']),
+        ('🪙 Crypto', ['🪙 出口-Crypto', '🌍 海外默认', 'direct', 'reject']),
+        ('🤖 AI / X', ['🤖 出口-AI', '🌍 海外默认', 'direct', 'reject']),
         ('🛑 广告过滤', ['reject', '🌍 海外默认', 'direct']),
     ]
     assert {g['name'] for g in c['proxy-groups']} == {name for name, _ in business_groups}, (
@@ -506,11 +507,13 @@ def build_qx_profile(c, qx_cfg, dns_override):
 
     lines = [
         '# Quantumult X 一键完整配置：由 scripts/gen_overwrites.py 从 tower.yaml / tower-qx.yaml / dns/mihomo.yaml 自动生成。',
-        '# 用法：QX「设置 -> 配置文件 -> 下载」粘贴本文件 Raw URL 并启用；然后在「节点 -> 引用 -> +」添加机场订阅并到「出口-*」手选节点，全程零文本编辑。',
+        '# 用法：QX「设置 -> 配置文件 -> 下载」粘贴本文件 Raw URL 并启用；加完节点后只需在「出口-*」选好对应节点即可，18 个业务组默认就绪，全程零文本编辑。',
         '',
         '[general]',
         'server_check_url = http://www.gstatic.com/generate_204',
-        f'resource_parser_url = {REPO_RAW}qx/resource-parser.js',
+        'server_check_timeout = 3000',
+        f'resource_parser_url = {KOP_XIAO_PARSER_URL}',
+        'fallback_udp_policy = reject',
         f'dns_exclusion_list = {build_qx_dns_exclusion_list(dns_override)}',
         'excluded_routes = 192.168.0.0/16, 172.16.0.0/12, 100.64.0.0/10, 10.0.0.0/8',
         'icmp_auto_reply = true',

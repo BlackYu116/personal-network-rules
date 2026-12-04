@@ -6,14 +6,14 @@
 
 | 用途 / 客户端 | 类型 | 直接可用的 GitHub Raw URL |
 |---|---|---|
-| **Quantumult X 一键完整配置（推荐）** | 下载即用完整配置（3 条自托管原生规则、零外部依赖） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf` |
+| **Quantumult X 一键完整配置（推荐）** | 下载即用完整配置（KOP-XIAO 全协议解析 + 3 条自托管规则） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf` |
 | **塔台导入：Clash / Mihomo 满血版** | 规则方案（ClashMac / OpenClash） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower.yaml` |
 | **塔台导入：iOS 轻稳版** | 规则方案（Shadowrocket / 塔台直导 QX） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower-qx.yaml` |
 | **OpenClash 稳态调优模块（推荐）** | `.conf` 覆写上传（兼容 Tailscale） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-stability.conf` |
 | **OpenClash 规则集自动更新模块** | `.conf` 覆写上传（非 Tailscale） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-ruleset.conf` |
 | **ClashMac 高级 DNS / Tello UDP** | Mihomo YAML 覆写片段 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/dns/mihomo.yaml`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/tello-udp.yaml` |
 | **Quantumult X 分拆片段（仅高级自定义）** | 单独复用 `[filter_remote]` / `[dns]` 时备用 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/filter-remote-snippet.conf`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/dns-snippet.conf` |
-| **Quantumult X 解析器 & 体检脚本** | JS 脚本 URL（已内置于 `qx/profile.conf`） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/resource-parser.js`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/exit-check.js` |
+| **Quantumult X 体检 & 极简解析器备选** | 体检脚本已内置 `profile.conf`；极简解析器仅供纯自用备用 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/exit-check.js`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/resource-parser.js` |
 | **Shadowrocket 稳态模块** | `.sgmodule` URL 直接安装 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/shadowrocket/stability.sgmodule` |
 
 详细分步配置见 [各客户端安装与使用手册](docs/setup-guide.md)。

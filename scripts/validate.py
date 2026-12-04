@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 from gen_financial_rules import POLICIES, catalog, outputs
-from gen_overwrites import CN_LIGHT_URL, QX_LOCAL_PRIVATE_CIDRS, REPO_RAW, build_tower_qx
+from gen_overwrites import CN_LIGHT_URL, KOP_XIAO_PARSER_URL, QX_LOCAL_PRIVATE_CIDRS, REPO_RAW, build_tower_qx
 
 ROOT = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser()
@@ -490,7 +490,7 @@ for line in qx_remote:
     assert '!' not in url, f'Special ! character disallowed in QX URL: {url}'
     assert 'opt-parser=false' in line
 
-assert f'resource_parser_url = {REPO_RAW}qx/resource-parser.js' in qx_lines
+assert f'resource_parser_url = {KOP_XIAO_PARSER_URL}' in qx_lines
 local_section = [l for l in qx_lines[qx_lines.index('[filter_local]') + 1:] if l and not l.startswith('#')]
 assert local_section == [f'final, {G}'], 'QX [filter_local] must contain only final fallback'
 
@@ -615,7 +615,9 @@ for line in qx_sections['general']:
     gen_kv[k] = v
 
 assert gen_kv.get('server_check_url') == 'http://www.gstatic.com/generate_204'
-assert gen_kv.get('resource_parser_url') == f'{REPO_RAW}qx/resource-parser.js'
+assert gen_kv.get('server_check_timeout') == '3000'
+assert gen_kv.get('resource_parser_url') == KOP_XIAO_PARSER_URL
+assert gen_kv.get('fallback_udp_policy') == 'reject'
 assert gen_kv.get('excluded_routes') == '192.168.0.0/16, 172.16.0.0/12, 100.64.0.0/10, 10.0.0.0/8'
 assert gen_kv.get('icmp_auto_reply') == 'true'
 assert_valid_qx_exclusion_list(gen_kv.get('dns_exclusion_list', ''), 'qx/profile.conf')
@@ -660,13 +662,44 @@ for line in policy_sec:
     defined_policies.add(name)
 
 assert set(business_defaults) == EXPECTED_GROUPS, 'qx/profile.conf business policy set mismatch'
+expected_business_first = {
+    G: '🌐 出口-默认',
+    APPLE: 'direct',
+    CN: 'direct',
+    HK: '🇭🇰 出口-香港',
+    US: '🇺🇸 出口-美国',
+    SG: '🇸🇬 出口-新加坡',
+    F: '🏦 出口-金融',
+    HK_SVC: '🇭🇰 出口-香港',
+    US_SVC: '🇺🇸 出口-美国',
+    BK: '🇭🇰 出口-香港',
+    BU: '🇺🇸 出口-美国',
+    BS: '🇸🇬 出口-新加坡',
+    FT: BK,
+    WB: BK,
+    TG: BK,
+    C: '🪙 出口-Crypto',
+    A: '🤖 出口-AI',
+    ADS: 'reject',
+}
 for name, first in business_defaults.items():
-    if name in DEFAULT_DIRECT_GROUPS:
-        assert first == 'direct', f'{name} must default to direct in qx/profile.conf'
-    elif name in (FT, WB, TG):
-        assert first == BK, f'{name} must default to {BK} in qx/profile.conf'
-    else:
-        assert first == 'reject', f'{name} must default to reject in qx/profile.conf'
+    assert first == expected_business_first[name], f'{name} default mismatch in qx/profile.conf: {first}'
+    if name != G:
+        assert first != G, f'{name} must never default to {G} (would leak when abroad)'
+
+
+def qx_leaf(name, override=None):
+    override = override or {}
+    if name in ('direct', 'reject') or name in expected_regex_groups:
+        return name
+    nxt = override.get(name, business_defaults[name])
+    return qx_leaf(nxt, override)
+
+
+for isolated in [F, C, A, HK_SVC, US_SVC, HK, US, SG, BK, BU, BS, FT, WB, TG]:
+    assert qx_leaf(isolated, {G: 'direct'}).endswith(tuple(expected_regex_groups)), (
+        f'{isolated} leaked when {G} switched to direct in travel mode'
+    )
 
 assert qx_sections['filter_remote'] == qx_remote, 'qx/profile.conf [filter_remote] out of sync with snippet'
 for line in qx_sections['filter_remote']:
