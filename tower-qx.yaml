@@ -2,7 +2,7 @@
 # 与 tower.yaml 共用完全相同的 18 个策略组与业务规则，仅做 3 项 iOS 稳定/防 OOM 优化：
 #   1. 严格 Non-IP 置顶、IP/GEOIP 置底（private-ip 移至域名规则之后，避免提前触发本地 DNS 解析）。
 #   2. 以 MetaCubeX geolocation-cn (~5,574 条) + cn-light-extra + 原生 GEOIP,CN,DIRECT 替代 11 万条 cn.yaml，将常驻内存压回 15-20MB。
-#   3. 搭配 qx/filter-remote-snippet.conf / qx/dns-snippet.conf 或 shadowrocket/stability.sgmodule 可获得最佳稳定性。
+#   3. 搭配 qx/profile.conf（一步直连完整配置）或 shadowrocket/stability.sgmodule 可获得最佳稳定性。
 rules:
 - RULE-SET,private,DIRECT
 - RULE-SET,personal-direct,DIRECT

@@ -37,6 +37,7 @@ test('HTML rejected with sanitized diagnostic',()=>error(run('<!DOCTYPE html><ht
 test('Empty response rejected',()=>error(run(' ').result,'EMPTY'));
 test('Full QX config is not a resource',()=>error(run('[general]\nserver_check_url=https://example.com\n[server_local]\nanytls=example.com:443').result,'FULL_CONFIG'));
 test('Tower template cannot become server or rule resource',()=>error(run(fs.readFileSync(path.join(root,'tower.yaml'),'utf8')).result,'FULL_CONFIG'));
+test('QX full profile cannot become server or rule resource',()=>error(run(fs.readFileSync(path.join(root,'qx/profile.conf'),'utf8')).result,'FULL_CONFIG'));
 test('Native QX resources pass unchanged',()=>{const v='anytls=example.com:443, password=synthetic, over-tls=true, tag=A';assert.equal(run(v).result.content,v);});
 test('QX native filter pass-through',()=>{const s='host-suffix, example.com, proxy';assert.equal(run(s).result.content,s);});
 test('Domain payload exact and suffix and wildcard',()=>{const r=run('payload:\n- +.example.com\n- api.example.org\n- "*.example.net"','#policy=Test').result;assert.equal(r.content,'host-suffix, example.com, Test\nhost, api.example.org, Test\nhost-wildcard, *.example.net, Test');});

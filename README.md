@@ -6,14 +6,14 @@
 
 | 用途 / 客户端 | 类型 | 直接可用的 GitHub Raw URL |
 |---|---|---|
+| **Quantumult X 一键完整配置（推荐）** | 下载即用完整配置（0 剪贴、出国免改 DNS） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf` |
 | **塔台导入：Clash / Mihomo 满血版** | 规则方案（ClashMac / OpenClash） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower.yaml` |
-| **塔台导入：iOS 轻稳版** | 规则方案（QX / Shadowrocket） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower-qx.yaml` |
+| **塔台导入：iOS 轻稳版** | 规则方案（Shadowrocket / 塔台直导 QX） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower-qx.yaml` |
 | **OpenClash 稳态调优模块（推荐）** | `.conf` 覆写上传（兼容 Tailscale） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-stability.conf` |
 | **OpenClash 规则集自动更新模块** | `.conf` 覆写上传（非 Tailscale） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-ruleset.conf` |
 | **ClashMac 高级 DNS / Tello UDP** | Mihomo YAML 覆写片段 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/dns/mihomo.yaml`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/tello-udp.yaml` |
-| **Quantumult X 轻量远程分流** | `[filter_remote]` + `[filter_local]` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/filter-remote-snippet.conf` |
-| **Quantumult X DNS 与排除表** | `[general]` + `[dns]` 片段 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/dns-snippet.conf` |
-| **Quantumult X 资源解析器 & 节点体检** | JS 脚本 URL | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/resource-parser.js`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/exit-check.js` |
+| **Quantumult X 分拆片段（仅高级自定义）** | 单独复用 `[filter_remote]` / `[dns]` 时备用 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/filter-remote-snippet.conf`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/dns-snippet.conf` |
+| **Quantumult X 解析器 & 体检脚本** | JS 脚本 URL（已内置于 `qx/profile.conf`） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/resource-parser.js`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/exit-check.js` |
 | **Shadowrocket 稳态模块** | `.sgmodule` URL 直接安装 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/shadowrocket/stability.sgmodule` |
 
 详细分步配置见 [各客户端安装与使用手册](docs/setup-guide.md)。

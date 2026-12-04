@@ -48,19 +48,24 @@
 
 ---
 
-## 4. Quantumult X（iOS 主力）
+## 4. Quantumult X（iOS 主力，1 条链接零编辑）
 
-塔台直接导出 QX 会将规则展开为本地文本。建议按以下步骤替换为“远程原生轻量列表”，把内存压回 15–20 MB、彻底消除 50 MB Jetsam 卡死重启：
+无需经过塔台、也无需任何文本复制剪贴。QX 直接下载仓库生成的完整配置文件，再在 App 图形界面添加机场订阅即可：
 
-1. 在塔台导入 `tower-qx.yaml` 并导出导入 QX，保留里面的 `[server_local]`（节点）和 `[policy]`（18 个策略组）。
-2. 将配置中的 `[general]`（含 `resource_parser_url`）、`[filter_remote]`、`[filter_local]` 替换为下方片段内容：
-   - `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/filter-remote-snippet.conf`
-   - 说明：22 个仓库自建列表已预编译为 `qx/rules/*.list`（`opt-parser=false`，零 JS 解析开支），`private-ip` 与 `geoip-cn` 位于 `[filter_remote]` 最底部，确保 Non-IP 严格先于 IP/GEOIP。
-3. 在本机配置合并 `[general]` 下的 `dns_exclusion_list` 与 `[dns]`：
-   - `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/dns-snippet.conf`
-   - 含 `no-ipv6`、纯 IP DoH、`server=/*.cn/223.5.5.5` 以及 Tello/酒店认证页/Push/NTP/STUN 防 Fake-IP 过滤；出国时按文件内注释切换到 `1.1.1.1 / 8.8.8.8`。
-4. **节点纯净度体检脚本（可选手动运行）**：
-   - `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/exit-check.js`（详见 [node-quality.md](node-quality.md)）。
+1. **下载 1 条完整配置（唯一需要粘贴的链接）**：
+   - 打开 QX「设置 → 配置文件 → 下载」，粘贴下方 URL 并启用：
+     `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf`
+   - 已全部内置：18 个策略组（全 `select` + `server-tag-regex=.+` 自动接入你后续添加的所有节点）、22 个预编译原生 `.list` 规则（`opt-parser=false`，常驻内存仅 15–20 MB）、`private-ip` / `geoip-cn` 置底、`excluded_routes`（LAN/NAS/Tailscale 不进隧道）、`dns_exclusion_list`（Tello ePDG / Captive Portal / Apple Push / NTP / STUN 走真实 IP）、`resource-parser.js` 与 `exit-check.js`。
+2. **在 QX 图形界面加机场并首次拉取规则**：
+   - 打开 QX「节点 → 引用 → +」，粘贴你的机场订阅链接并更新节点（若机场为 Clash YAML / VLESS / AnyTLS 等非 QX 原生格式，开启「资源解析器」即可自动解析）。
+   - 回到主界面策略组：先给 `🌍 海外默认` 及常用锁区组（`🤖 AI / X`、`🏦 金融` 等）手选好固定节点（首次下载后默认 `reject` 防误连）。
+   - 点一次「更新全部资源」，一次性拉齐全部 34 条远程规则（`proxy` 为 `🌍 海外默认`，选好节点后即可顺利拉取）。
+3. **全球旅居免改配置**：
+   - 本配置故意不开启 `no-system` 与全局 `doh-server`，保留系统 DNS 自动切换能力：在国内自动用宽带 DNS + `223.5.5.5` / `119.29.29.29`；出国（如日本）只需在首页把 `🌍 海外默认` 一键改为 `direct`，当地网络与酒店认证页直接用日本本地 DNS，中国网站仍走 `223.5.5.5`，所有代理组继续在远端节点解析，**全程不改一行配置文件**。
+
+> **备选（如果你习惯继续从塔台导出 QX）**：导入 `tower-qx.yaml` 后直接导出到 QX 也能直接使用（已精简为 ~5,600 条，不再要求手工拼接片段）；但上述 `qx/profile.conf` 更简单且完整自带 DNS 排除表、旅居免改 DNS、`excluded_routes` 与 `出口体检`。
+> **分拆复用（仅高级自定义备用）**：[qx/filter-remote-snippet.conf](../qx/filter-remote-snippet.conf)、[qx/dns-snippet.conf](../qx/dns-snippet.conf)。
+> **节点纯净度体检**：主界面长按节点即可使用已内置的 `出口体检` 脚本，详情见 [node-quality.md](node-quality.md)。
 
 ---
 

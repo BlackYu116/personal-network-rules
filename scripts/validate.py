@@ -373,7 +373,12 @@ for scan_path in (
     + list((ROOT / 'mihomo').glob('*'))
     + list((ROOT / 'qx' / 'rules').glob('*.list'))
     + list((ROOT / 'shadowrocket').glob('*'))
-    + [ROOT / 'qx' / 'filter-remote-snippet.conf', ROOT / 'qx' / 'dns-snippet.conf', ROOT / 'README.md']
+    + [
+        ROOT / 'qx' / 'filter-remote-snippet.conf',
+        ROOT / 'qx' / 'dns-snippet.conf',
+        ROOT / 'qx' / 'profile.conf',
+        ROOT / 'README.md',
+    ]
 ):
     if scan_path.is_file():
         txt = scan_path.read_text()
@@ -466,11 +471,98 @@ assert local_section == [f'final, {G}'], 'QX [filter_local] must contain only fi
 qx_dns = (ROOT / 'qx' / 'dns-snippet.conf').read_text()
 qx_dns_lines = [l.strip() for l in qx_dns.splitlines() if l.strip() and not l.strip().startswith('#')]
 assert '[general]' in qx_dns_lines and '[dns]' in qx_dns_lines
-excl_idx = next(i for i, l in enumerate(qx_dns_lines) if l.startswith('dns_exclusion_list='))
+excl_idx = next(i for i, l in enumerate(qx_dns_lines) if l.replace(' ', '').startswith('dns_exclusion_list='))
 assert qx_dns_lines.index('[general]') < excl_idx < qx_dns_lines.index('[dns]')
-assert 'domain-server=' not in qx_dns
-for req in ['no-ipv6', 'server=/*.cn/223.5.5.5', 'captive.apple.com', '*.pub.3gppnetwork.org', '*.wifi.t-mobile.com', '*.push.apple.com', 'stun.*']:
+assert 'domain-server=' not in qx_dns and 'no-system' not in qx_dns_lines
+assert not any(l.startswith('doh-server') for l in qx_dns_lines)
+for req in [
+    'no-ipv6',
+    'server = 223.5.5.5',
+    'server = 119.29.29.29',
+    'server = /*.cn/223.5.5.5',
+    'server = /captive.apple.com/system',
+    '*.cmpassport.com',
+    'captive.apple.com',
+    '*.captive.apple.com',
+    '*.pub.3gppnetwork.org',
+    '*.wifi.t-mobile.com',
+    '*.push.apple.com',
+    'stun.*',
+]:
     assert req in qx_dns, f'Missing {req} in qx/dns-snippet.conf'
+
+# Verify 1-link complete QX profile qx/profile.conf stays synchronized.
+qx_profile_path = ROOT / 'qx' / 'profile.conf'
+assert qx_profile_path.exists(), 'Missing qx/profile.conf'
+qx_sections = {}
+current_section = None
+for raw_line in qx_profile_path.read_text().splitlines():
+    stripped = raw_line.strip()
+    if not stripped or stripped.startswith('#'):
+        continue
+    if stripped.startswith('[') and stripped.endswith(']'):
+        current_section = stripped[1:-1]
+        qx_sections.setdefault(current_section, [])
+    else:
+        assert current_section is not None, f'Line outside section in qx/profile.conf: {stripped}'
+        qx_sections[current_section].append(stripped)
+
+for req_sec in ['general', 'dns', 'policy', 'filter_remote', 'filter_local', 'task_local']:
+    assert req_sec in qx_sections, f'Missing [{req_sec}] in qx/profile.conf'
+
+gen_kv = {}
+for line in qx_sections['general']:
+    assert '=' in line, f'Invalid [general] line in qx/profile.conf: {line}'
+    k, v = [part.strip() for part in line.split('=', 1)]
+    gen_kv[k] = v
+
+assert gen_kv.get('server_check_url') == 'http://www.gstatic.com/generate_204'
+assert gen_kv.get('resource_parser_url') == f'{REPO_RAW}qx/resource-parser.js'
+assert gen_kv.get('excluded_routes') == '192.168.0.0/16, 172.16.0.0/12, 100.64.0.0/10, 10.0.0.0/8'
+assert gen_kv.get('icmp_auto_reply') == 'true'
+excl_val = gen_kv.get('dns_exclusion_list', '')
+assert '+.' not in excl_val, 'qx/profile.conf dns_exclusion_list must not contain +. patterns'
+for req in [
+    '*.cmpassport.com',
+    'captive.apple.com',
+    '*.captive.apple.com',
+    '*.pub.3gppnetwork.org',
+    '*.wifi.t-mobile.com',
+    '*.push.apple.com',
+    'stun.*',
+]:
+    assert req in excl_val, f'Missing {req} in qx/profile.conf dns_exclusion_list'
+
+dns_sec = qx_sections['dns']
+for req in ['no-ipv6', 'server = 223.5.5.5', 'server = 119.29.29.29', 'server = /*.cn/223.5.5.5', 'server = /captive.apple.com/system']:
+    assert req in dns_sec, f'Missing {req} in qx/profile.conf [dns]'
+assert 'no-system' not in dns_sec
+assert not any(l.startswith(('doh-server', 'domain-server')) for l in dns_sec)
+
+policy_sec = qx_sections['policy']
+assert len(policy_sec) == len(c['proxy-groups']), 'qx/profile.conf [policy] count mismatch'
+for line, group in zip(policy_sec, c['proxy-groups']):
+    assert line.startswith('static = '), f'Expected static = in [policy]: {line}'
+    parts = [p.strip() for p in line[len('static = '):].split(',')]
+    name = parts[0]
+    assert name == group['name'], f'qx/profile.conf policy order mismatch: {name} != {group["name"]}'
+    candidates = parts[1:]
+    if name == ADS:
+        assert 'server-tag-regex=.+' not in candidates, 'Ad filter must not include server-tag-regex=.+'
+    else:
+        assert candidates[-1] == 'server-tag-regex=.+', f'{name} missing trailing server-tag-regex=.+'
+    if name in DEFAULT_DIRECT_GROUPS:
+        assert candidates[0] == 'direct', f'{name} must default to direct in qx/profile.conf'
+    elif name in (FT, WB, TG):
+        assert candidates[0] == BK, f'{name} must default to {BK} in qx/profile.conf'
+    else:
+        assert candidates[0] == 'reject', f'{name} must default to reject in qx/profile.conf'
+
+assert qx_sections['filter_remote'] == qx_remote, 'qx/profile.conf [filter_remote] out of sync with snippet'
+assert qx_sections['filter_local'] == [f'final, {G}'], 'qx/profile.conf [filter_local] must contain only final fallback'
+assert any(
+    l.startswith(f'event-interaction {REPO_RAW}qx/exit-check.js') for l in qx_sections['task_local']
+), 'Missing exit-check.js in qx/profile.conf [task_local]'
 
 assert 'microsoft' not in c['rule-providers'] and 'personal-apple-news' not in c['rule-providers']
 

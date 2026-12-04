@@ -8,6 +8,8 @@ Outputs:
   shadowrocket/stability.sgmodule       Shadowrocket / Surge native stability & Tello module
   qx/rules/*.list                       Pre-compiled native QX rule lists from rules/*.yaml
   qx/filter-remote-snippet.conf         Quantumult X lightweight [filter_remote] + [filter_local]
+  qx/dns-snippet.conf                   Quantumult X [general] exclusions + zero-touch travel [dns]
+  qx/profile.conf                       Quantumult X 1-link ready-to-download complete profile
 
 Run after editing tower.yaml, rules/*.yaml, dns/mihomo.yaml, or mihomo/tello-udp.yaml;
 scripts/validate.py verifies all outputs remain synchronized.
@@ -19,6 +21,13 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO_RAW = 'https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/'
 CN_LIGHT_URL = 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/geolocation-cn.yaml'
 PROVIDER_KEYS = ['type', 'behavior', 'format', 'url', 'path', 'interval', 'proxy']
+
+QX_CARRIER_DNS_EXCLUSIONS = [
+    '*.cmpassport.com',
+    '*.jegotrip.com.cn',
+    '*.icitymobile.mobi',
+    'id6.me',
+]
 
 # Standard private/LAN IP CIDRs kept at the bottom of QX [filter_remote] (after all domain rules)
 # so IP rules never force premature local DNS resolution before domain matching.
@@ -118,7 +127,7 @@ def build_tower_qx(c):
         '# 与 tower.yaml 共用完全相同的 18 个策略组与业务规则，仅做 3 项 iOS 稳定/防 OOM 优化：\n'
         '#   1. 严格 Non-IP 置顶、IP/GEOIP 置底（private-ip 移至域名规则之后，避免提前触发本地 DNS 解析）。\n'
         '#   2. 以 MetaCubeX geolocation-cn (~5,574 条) + cn-light-extra + 原生 GEOIP,CN,DIRECT 替代 11 万条 cn.yaml，将常驻内存压回 15-20MB。\n'
-        '#   3. 搭配 qx/filter-remote-snippet.conf / qx/dns-snippet.conf 或 shadowrocket/stability.sgmodule 可获得最佳稳定性。\n'
+        '#   3. 搭配 qx/profile.conf（一步直连完整配置）或 shadowrocket/stability.sgmodule 可获得最佳稳定性。\n'
     )
     (ROOT / 'tower-qx.yaml').write_text(format_tower_yaml(header, qx_cfg))
     return qx_cfg
@@ -286,8 +295,85 @@ def build_qx_lists():
             stale.unlink()
 
 
+def build_qx_dns_exclusion_list(dns_override):
+    """Build QX [general] dns_exclusion_list from carrier defaults and dns/mihomo.yaml."""
+    items = []
+    for entry in (
+        list(QX_CARRIER_DNS_EXCLUSIONS)
+        + [to_surge_host(x) for x in dns_override['dns']['fake-ip-filter']]
+        + ['*.captive.apple.com']
+    ):
+        if entry not in items:
+            items.append(entry)
+    return ', '.join(items)
+
+
+def build_qx_dns_lines():
+    """Return zero-touch global-travel [dns] lines for Quantumult X."""
+    return [
+        'no-ipv6',
+        'server = 223.5.5.5',
+        'server = 119.29.29.29',
+        'server = /*.cn/223.5.5.5',
+        'server = /captive.apple.com/system',
+    ]
+
+
+def build_qx_filter_remote_lines(qx_cfg):
+    """Return ordered (filter_remote_lines, final_policy) derived from tower-qx.yaml."""
+    lines = []
+    for r in qx_cfg['rules']:
+        parts = r.split(',')
+        if parts[0] == 'MATCH':
+            continue
+        if parts[0] == 'GEOIP' and parts[1] == 'CN':
+            lines.append(
+                f'{REPO_RAW}qx/rules/geoip-cn.list, tag=geoip-cn, force-policy={parts[2]}, '
+                f'opt-parser=false, update-interval=86400, enabled=true'
+            )
+            continue
+        provider, target = parts[1], parts[2]
+        if provider == 'private-ip':
+            lines.append(
+                f'{REPO_RAW}qx/rules/private-ip.list, tag=private-ip, force-policy={target}, '
+                f'opt-parser=false, update-interval=86400, enabled=true'
+            )
+            continue
+        url = qx_cfg['rule-providers'][provider]['url']
+        if url.startswith(f'{REPO_RAW}rules/') and url.endswith('.yaml'):
+            fname = Path(url).stem
+            native_url = f'{REPO_RAW}qx/rules/{fname}.list'
+            lines.append(
+                f'{native_url}, tag={provider}, force-policy={target}, '
+                f'opt-parser=false, update-interval=86400, enabled=true'
+            )
+        else:
+            lines.append(
+                f'{url}, tag={provider}, force-policy={target}, '
+                f'opt-parser=true, update-interval=86400, enabled=true'
+            )
+    final_policy = qx_cfg['rules'][-1].split(',', 1)[1]
+    return lines, final_policy
+
+
+def build_qx_dns_snippet(dns_override):
+    """Generate QX [general] exclusion list and zero-touch travel [dns] snippet."""
+    lines = [
+        '# Quantumult X [general] 排除表与全球旅居免改 [dns] 片段（由 scripts/gen_overwrites.py 从 dns/mihomo.yaml 生成）。',
+        '# 若直接下载完整配置 qx/profile.conf，已内置本段内容，无需单独复制。',
+        '',
+        '[general]',
+        f'dns_exclusion_list = {build_qx_dns_exclusion_list(dns_override)}',
+        '',
+        '[dns]',
+        *build_qx_dns_lines(),
+    ]
+    (ROOT / 'qx' / 'dns-snippet.conf').write_text('\n'.join(lines) + '\n')
+
+
 def build_qx_filter_remote_snippet(qx_cfg):
     """Generate lightweight QX [filter_remote] + [filter_local] snippet from tower-qx.yaml."""
+    remote_lines, final_policy = build_qx_filter_remote_lines(qx_cfg)
     qx = [
         '# Quantumult X 轻量远程分流片段：由 scripts/gen_overwrites.py 从 tower-qx.yaml 派生。',
         '# 仓库自维护列表已预编译为原生 qx/rules/*.list（opt-parser=false，零 JS 解析内存峰值）。',
@@ -298,39 +384,64 @@ def build_qx_filter_remote_snippet(qx_cfg):
         f'resource_parser_url = {REPO_RAW}qx/resource-parser.js',
         '',
         '[filter_remote]',
+        *remote_lines,
+        '',
+        '[filter_local]',
+        f'final, {final_policy}',
     ]
-    for r in qx_cfg['rules']:
-        parts = r.split(',')
-        if parts[0] == 'MATCH':
-            continue
-        if parts[0] == 'GEOIP' and parts[1] == 'CN':
-            qx.append(
-                f'{REPO_RAW}qx/rules/geoip-cn.list, tag=geoip-cn, force-policy={parts[2]}, '
-                f'opt-parser=false, update-interval=86400, enabled=true'
-            )
-            continue
-        provider, target = parts[1], parts[2]
-        if provider == 'private-ip':
-            qx.append(
-                f'{REPO_RAW}qx/rules/private-ip.list, tag=private-ip, force-policy={target}, '
-                f'opt-parser=false, update-interval=86400, enabled=true'
-            )
-            continue
-        url = qx_cfg['rule-providers'][provider]['url']
-        if url.startswith(f'{REPO_RAW}rules/') and url.endswith('.yaml'):
-            fname = Path(url).stem
-            native_url = f'{REPO_RAW}qx/rules/{fname}.list'
-            qx.append(
-                f'{native_url}, tag={provider}, force-policy={target}, '
-                f'opt-parser=false, update-interval=86400, enabled=true'
-            )
-        else:
-            qx.append(
-                f'{url}, tag={provider}, force-policy={target}, '
-                f'opt-parser=true, update-interval=86400, enabled=true'
-            )
-    qx += ['', '[filter_local]', f'final, {qx_cfg["rules"][-1].split(",", 1)[1]}']
     (ROOT / 'qx' / 'filter-remote-snippet.conf').write_text('\n'.join(qx) + '\n')
+
+
+def build_qx_profile(c, qx_cfg, dns_override):
+    """Generate 1-URL complete Quantumult X profile from single-source repo files."""
+    remote_lines, final_policy = build_qx_filter_remote_lines(qx_cfg)
+    policy_lines = []
+    for g in c['proxy-groups']:
+        mapped = [
+            'direct' if p == 'DIRECT' else 'reject' if p == 'REJECT' else p
+            for p in g['proxies']
+        ]
+        if g.get('include-all'):
+            mapped.append('server-tag-regex=.+')
+        policy_lines.append(f"static = {g['name']}, {', '.join(mapped)}")
+
+    lines = [
+        '# Quantumult X 一键完整配置：由 scripts/gen_overwrites.py 从 tower.yaml / tower-qx.yaml / dns/mihomo.yaml 自动生成。',
+        '# 用法：QX「设置 -> 配置文件 -> 下载」粘贴本文件 Raw URL 并启用；然后在图形界面「节点 -> 引用 -> +」添加机场订阅并手选节点，全程零文本编辑。',
+        '',
+        '[general]',
+        'server_check_url = http://www.gstatic.com/generate_204',
+        f'resource_parser_url = {REPO_RAW}qx/resource-parser.js',
+        f'dns_exclusion_list = {build_qx_dns_exclusion_list(dns_override)}',
+        'excluded_routes = 192.168.0.0/16, 172.16.0.0/12, 100.64.0.0/10, 10.0.0.0/8',
+        'icmp_auto_reply = true',
+        '',
+        '[dns]',
+        *build_qx_dns_lines(),
+        '',
+        '[policy]',
+        *policy_lines,
+        '',
+        '[server_remote]',
+        '# 请直接在 QX 图形界面「节点 -> 引用 -> +」添加你的机场订阅（不要在本文件写入订阅链接或节点凭据）。',
+        '# 如机场返回 Clash YAML / Base64 / VLESS / AnyTLS，开启资源解析器（opt-parser=true）会自动解析。',
+        '',
+        '[filter_remote]',
+        *remote_lines,
+        '',
+        '[filter_local]',
+        f'final, {final_policy}',
+        '',
+        '[task_local]',
+        f'event-interaction {REPO_RAW}qx/exit-check.js, tag=出口体检, img-url=text.magnifyingglass.system',
+        '',
+        '[server_local]',
+        '',
+        '[rewrite_local]',
+        '',
+        '[mitm]',
+    ]
+    (ROOT / 'qx' / 'profile.conf').write_text('\n'.join(lines) + '\n')
 
 
 def main():
@@ -342,10 +453,13 @@ def main():
     build_openclash_stability_overwrite(dns_override, tello_udp)
     build_shadowrocket_module(dns_override)
     build_qx_lists()
+    build_qx_dns_snippet(dns_override)
     build_qx_filter_remote_snippet(qx_cfg)
+    build_qx_profile(c, qx_cfg, dns_override)
     print(
         'Regenerated tower-qx.yaml, mihomo/openclash-ruleset.conf, mihomo/openclash-stability.conf, '
-        'shadowrocket/stability.sgmodule, qx/rules/*.list, and qx/filter-remote-snippet.conf.'
+        'shadowrocket/stability.sgmodule, qx/rules/*.list, qx/dns-snippet.conf, '
+        'qx/filter-remote-snippet.conf, and qx/profile.conf.'
     )
 
 
