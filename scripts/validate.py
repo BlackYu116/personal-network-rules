@@ -495,17 +495,23 @@ for req in [
 qx_profile_path = ROOT / 'qx' / 'profile.conf'
 assert qx_profile_path.exists(), 'Missing qx/profile.conf'
 qx_sections = {}
+qx_section_raw_lines = {}
 current_section = None
 for raw_line in qx_profile_path.read_text().splitlines():
     stripped = raw_line.strip()
-    if not stripped or stripped.startswith('#'):
+    if not stripped:
         continue
     if stripped.startswith('[') and stripped.endswith(']'):
         current_section = stripped[1:-1]
         qx_sections.setdefault(current_section, [])
+        qx_section_raw_lines.setdefault(current_section, [])
     else:
-        assert current_section is not None, f'Line outside section in qx/profile.conf: {stripped}'
-        qx_sections[current_section].append(stripped)
+        if current_section is None:
+            assert stripped.startswith('#'), f'Line outside section in qx/profile.conf: {stripped}'
+            continue
+        qx_section_raw_lines[current_section].append(stripped)
+        if not stripped.startswith(('#', ';')):
+            qx_sections[current_section].append(stripped)
 
 expected_qx_sections = [
     'general',
@@ -524,6 +530,8 @@ expected_qx_sections = [
 assert list(qx_sections.keys()) == expected_qx_sections, (
     f'qx/profile.conf sections mismatch: {list(qx_sections.keys())}'
 )
+for sec in expected_qx_sections:
+    assert qx_section_raw_lines[sec], f'Section [{sec}] in qx/profile.conf must not be completely empty'
 
 gen_kv = {}
 for line in qx_sections['general']:
