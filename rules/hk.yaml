@@ -1,0 +1,7 @@
+# 精确域名直接写；域名及其全部子域名使用 +.example.com。
+# 需长期固定香港纯净出口的非金融服务（银行/券商请继续维护在 data/financial-services.yaml）。
+payload:
+- +.viu.tv
+- +.mytvsuper.com
+- +.hktvmall.com
+- +.gov.hk

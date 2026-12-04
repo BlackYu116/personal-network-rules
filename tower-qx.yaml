@@ -1,0 +1,471 @@
+# 移动端轻量版塔台方案（供 Quantumult X / Shadowrocket 导入）；由 scripts/gen_overwrites.py 从 tower.yaml 派生。
+# 与 tower.yaml 共用完全相同的 18 个策略组与业务规则，仅做 3 项 iOS 稳定/防 OOM 优化：
+#   1. 严格 Non-IP 置顶、IP/GEOIP 置底（private-ip 移至域名规则之后，避免提前触发本地 DNS 解析）。
+#   2. 以 MetaCubeX geolocation-cn (~5,574 条) + cn-light-extra + 原生 GEOIP,CN,DIRECT 替代 11 万条 cn.yaml，将常驻内存压回 15-20MB。
+#   3. 搭配 qx/filter-remote-snippet.conf 与 qx/dns-snippet.conf 可获得最佳稳定性与全球切换体验。
+rules:
+- RULE-SET,private,DIRECT
+- RULE-SET,personal-direct,DIRECT
+- RULE-SET,bank-cn-priority,🏦 银行-内地
+- RULE-SET,finance-priority,🏦 金融
+- RULE-SET,bank-hk,🏦 银行-香港
+- RULE-SET,bank-us,🏦 银行-美国
+- RULE-SET,bank-sg,🏦 银行-新加坡
+- RULE-SET,bank-cn,🏦 银行-内地
+- RULE-SET,hsbc-cn,🏦 银行-内地
+- RULE-SET,broker-hk,📈 券商-香港
+- RULE-SET,broker-us,📈 券商-美国
+- RULE-SET,broker-sg,📈 券商-新加坡
+- RULE-SET,broker-futu,📈 富途/Moomoo
+- RULE-SET,broker-webull,📈 Webull
+- RULE-SET,broker-tiger,📈 Tiger
+- RULE-SET,personal-hk,🇭🇰 香港服务
+- RULE-SET,personal-us,🇺🇸 美国服务
+- RULE-SET,personal-finance,🏦 金融
+- RULE-SET,personal-crypto,🪙 Crypto
+- RULE-SET,personal-ai-x,🤖 AI / X
+- RULE-SET,personal-proxy,🌍 海外默认
+- RULE-SET,apple-cn,🍎 Apple CDN
+- RULE-SET,ibkr,🏦 金融
+- RULE-SET,schwab,📈 券商-美国
+- RULE-SET,longbridge,📈 券商-香港
+- RULE-SET,hsbc,🏦 金融
+- RULE-SET,category-cryptocurrency,🪙 Crypto
+- RULE-SET,category-ai-!cn,🤖 AI / X
+- RULE-SET,twitter,🤖 AI / X
+- RULE-SET,category-ads-all,🛑 广告过滤
+- RULE-SET,cn-light,DIRECT
+- RULE-SET,cn-light-extra,DIRECT
+- RULE-SET,private-ip,DIRECT,no-resolve
+- GEOIP,CN,DIRECT
+- MATCH,🌍 海外默认
+proxy-groups:
+- name: 🌍 海外默认
+  type: select
+  proxies:
+  - REJECT
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 🏦 金融
+  type: select
+  proxies:
+  - REJECT
+  - 🌍 海外默认
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 🍎 Apple CDN
+  type: select
+  proxies:
+  - DIRECT
+  - 🌍 海外默认
+  - REJECT
+  include-all: true
+  filter: .*
+- name: 🇭🇰 香港服务
+  type: select
+  proxies:
+  - REJECT
+  - 🏦 银行-香港
+  - 🌍 海外默认
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 🇺🇸 美国服务
+  type: select
+  proxies:
+  - REJECT
+  - 🏦 银行-美国
+  - 🌍 海外默认
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 🏦 银行-内地
+  type: select
+  proxies:
+  - DIRECT
+  - REJECT
+  include-all: true
+  filter: .*
+- name: 🏦 银行-香港
+  type: select
+  proxies:
+  - REJECT
+  - 🌍 海外默认
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 🏦 银行-美国
+  type: select
+  proxies:
+  - REJECT
+  - 🌍 海外默认
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 🏦 银行-新加坡
+  type: select
+  proxies:
+  - REJECT
+  - 🌍 海外默认
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 📈 券商-香港
+  type: select
+  proxies:
+  - REJECT
+  - 🏦 银行-香港
+  - 🌍 海外默认
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 📈 券商-美国
+  type: select
+  proxies:
+  - REJECT
+  - 🏦 银行-美国
+  - 🌍 海外默认
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 📈 券商-新加坡
+  type: select
+  proxies:
+  - REJECT
+  - 🏦 银行-新加坡
+  - 🌍 海外默认
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 📈 富途/Moomoo
+  type: select
+  proxies:
+  - 📈 券商-香港
+  - 📈 券商-美国
+  - 📈 券商-新加坡
+  - 🏦 金融
+  - REJECT
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 📈 Webull
+  type: select
+  proxies:
+  - 📈 券商-香港
+  - 📈 券商-美国
+  - 📈 券商-新加坡
+  - 🏦 金融
+  - REJECT
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 📈 Tiger
+  type: select
+  proxies:
+  - 📈 券商-香港
+  - 📈 券商-美国
+  - 📈 券商-新加坡
+  - 🏦 金融
+  - REJECT
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 🪙 Crypto
+  type: select
+  proxies:
+  - REJECT
+  - 🌍 海外默认
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 🤖 AI / X
+  type: select
+  proxies:
+  - REJECT
+  - 🌍 海外默认
+  - DIRECT
+  include-all: true
+  filter: .*
+- name: 🛑 广告过滤
+  type: select
+  proxies:
+  - REJECT
+  - 🌍 海外默认
+  - DIRECT
+rule-providers:
+  private:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/private.yaml
+    path: ./rule-cache/private.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  personal-direct:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/direct.yaml
+    path: ./rule-cache/personal-direct.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  personal-hk:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/hk.yaml
+    path: ./rule-cache/personal-hk.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  personal-us:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/us.yaml
+    path: ./rule-cache/personal-us.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  apple-cn:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/apple-cn.yaml
+    path: ./rule-cache/apple-cn.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  hsbc-cn:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/hsbc-cn.yaml
+    path: ./rule-cache/hsbc-cn.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  personal-proxy:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/proxy.yaml
+    path: ./rule-cache/personal-proxy.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  personal-finance:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/finance.yaml
+    path: ./rule-cache/personal-finance.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  personal-crypto:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/crypto.yaml
+    path: ./rule-cache/personal-crypto.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  personal-ai-x:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/ai-x.yaml
+    path: ./rule-cache/personal-ai-x.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  ibkr:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/ibkr.yaml
+    path: ./rule-cache/ibkr.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  schwab:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/schwab.yaml
+    path: ./rule-cache/schwab.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  longbridge:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/longbridge.yaml
+    path: ./rule-cache/longbridge.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  hsbc:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/hsbc.yaml
+    path: ./rule-cache/hsbc.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  category-cryptocurrency:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-cryptocurrency.yaml
+    path: ./rule-cache/category-cryptocurrency.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  category-ai-!cn:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ai-!cn.yaml
+    path: ./rule-cache/category-ai-!cn.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  twitter:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/twitter.yaml
+    path: ./rule-cache/twitter.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  category-ads-all:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ads-all.yaml
+    path: ./rule-cache/category-ads-all.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  cn-light:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/geolocation-cn.yaml
+    path: ./rule-cache/cn-light.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  cn-light-extra:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/cn-light-extra.yaml
+    path: ./rule-cache/cn-light-extra.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  bank-cn:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/bank-cn.yaml
+    path: ./rule-cache/bank-cn.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  bank-hk:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/bank-hk.yaml
+    path: ./rule-cache/bank-hk.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  bank-us:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/bank-us.yaml
+    path: ./rule-cache/bank-us.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  bank-sg:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/bank-sg.yaml
+    path: ./rule-cache/bank-sg.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  bank-cn-priority:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/bank-cn-priority.yaml
+    path: ./rule-cache/bank-cn-priority.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  finance-priority:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/finance-priority.yaml
+    path: ./rule-cache/finance-priority.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  broker-hk:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/broker-hk.yaml
+    path: ./rule-cache/broker-hk.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  broker-us:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/broker-us.yaml
+    path: ./rule-cache/broker-us.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  broker-sg:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/broker-sg.yaml
+    path: ./rule-cache/broker-sg.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  broker-futu:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/broker-futu.yaml
+    path: ./rule-cache/broker-futu.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  broker-webull:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/broker-webull.yaml
+    path: ./rule-cache/broker-webull.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  broker-tiger:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/broker-tiger.yaml
+    path: ./rule-cache/broker-tiger.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  private-ip:
+    type: http
+    behavior: ipcidr
+    format: yaml
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.yaml
+    path: ./rule-cache/private-ip.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+profile:
+  store-selected: true
+dns:
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+    - 1.1.1.1
+  nameserver:
+    - https://223.5.5.5/dns-query
+    - https://120.53.53.53/dns-query

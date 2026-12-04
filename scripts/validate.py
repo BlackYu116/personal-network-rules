@@ -1,90 +1,166 @@
 #!/usr/bin/env python3
-"""Validate provider-independent routing with synthetic nodes; never load subscriptions."""
+"""Validate provider-independent dual-profile routing with synthetic nodes; never load subscriptions."""
 import argparse
 import concurrent.futures
 import ipaddress
 import re
 import subprocess
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
 import yaml
 from gen_financial_rules import POLICIES, catalog, outputs
+from gen_overwrites import CN_LIGHT_URL, QX_LOCAL_PRIVATE_CIDRS, REPO_RAW, build_tower_qx
 
 ROOT = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser()
 p.add_argument('--mihomo-bin')
 args = p.parse_args()
-c = yaml.safe_load((ROOT / 'tower.yaml').read_text())
-raw = (ROOT / 'tower.yaml').read_text()
-assert set(c) == {'rules', 'proxy-groups', 'rule-providers', 'profile', 'dns'}
-for marker in ['vless://', 'ss://', 'token2=', 'PRIVATE KEY', 'password:', 'uuid:', 'private-key:', 'DMIT', 'AmyTelecom', '日本节点', '美国节点']:
-    assert marker not in raw, 'Credential or provider/region dependency in public template'
+
+
+class UniqueKeyLoader(yaml.SafeLoader):
+    pass
+
+
+def construct_mapping_no_duplicates(loader, node, deep=False):
+    mapping = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in mapping:
+            raise ValueError(f'Duplicate YAML key: {key!r}')
+        mapping[key] = loader.construct_object(value_node, deep=deep)
+    return mapping
+
+
+UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
+    construct_mapping_no_duplicates,
+)
+
+
+def load_yaml_unique(text, label):
+    try:
+        return yaml.load(text, Loader=UniqueKeyLoader)
+    except ValueError as exc:
+        raise AssertionError(f'{label}: {exc}') from exc
+
+
 G, F, C, A, ADS = '🌍 海外默认', '🏦 金融', '🪙 Crypto', '🤖 AI / X', '🛑 广告过滤'
+APPLE, HK_SVC, US_SVC = '🍎 Apple CDN', '🇭🇰 香港服务', '🇺🇸 美国服务'
 CN, HK, US, SG = '🏦 银行-内地', '🏦 银行-香港', '🏦 银行-美国', '🏦 银行-新加坡'
 BK, BU, BS = '📈 券商-香港', '📈 券商-美国', '📈 券商-新加坡'
 FT, WB, TG = '📈 富途/Moomoo', '📈 Webull', '📈 Tiger'
-groups = {g['name']: g for g in c['proxy-groups']}
-assert set(groups) == {G, F, C, A, ADS, CN, HK, US, SG, BK, BU, BS, FT, WB, TG} and len(c['proxy-groups']) == 15
-assert c['profile']['store-selected'] is True
-for name, group in groups.items():
-    assert group['type'] == 'select'
-    assert group['proxies']
-    assert all(x in groups or x in ['DIRECT', 'REJECT'] for x in group['proxies'])
-    if name != ADS:
-        assert group['include-all'] is True and group['filter'] == '.*'
-# Stable-exit philosophy: no auto-switching group may enter the template, so account
-# services keep a fixed exit IP. url-test/load-balance/fallback would rotate exits.
-assert all(g['type'] == 'select' for g in c['proxy-groups'])
+EXPECTED_GROUPS = {G, F, C, A, ADS, APPLE, HK_SVC, US_SVC, CN, HK, US, SG, BK, BU, BS, FT, WB, TG}
+DEFAULT_DIRECT_GROUPS = {CN, APPLE}
+
+FORBIDDEN_MARKERS = ['vless://', 'ss://', 'token2=', 'PRIVATE KEY', 'password:', 'uuid:', 'private-key:', 'DMIT', 'AmyTelecom', '日本节点', '美国节点']
 
 
-def check_group_graph(name, path):
-    assert name not in path, 'Cycle among selectable policies: ' + name
-    for target in groups[name]['proxies']:
-        if target in groups:
-            check_group_graph(target, path | {name})
+def check_template_structure(path):
+    raw = path.read_text()
+    for marker in FORBIDDEN_MARKERS:
+        assert marker not in raw, f'Credential or provider/region dependency in {path.name}: {marker}'
+    c = load_yaml_unique(raw, path.name)
+    assert set(c) == {'rules', 'proxy-groups', 'rule-providers', 'profile', 'dns'}, f'{path.name} keys mismatch'
+    groups = {g['name']: g for g in c['proxy-groups']}
+    assert set(groups) == EXPECTED_GROUPS and len(c['proxy-groups']) == len(EXPECTED_GROUPS), f'{path.name} group set mismatch'
+    assert c['profile']['store-selected'] is True
+    for name, group in groups.items():
+        assert group['type'] == 'select'
+        assert group['proxies']
+        assert all(x in groups or x in ['DIRECT', 'REJECT'] for x in group['proxies'])
+        if name != ADS:
+            assert group['include-all'] is True and group['filter'] == '.*'
+    # Stable-exit philosophy: no auto-switching group may enter the template.
+    assert all(g['type'] == 'select' for g in c['proxy-groups'])
+    assert set(c['dns']) == {'default-nameserver', 'nameserver'}
+    # Tower line-oriented parser expects 4-space multiline list items under dns:
+    dns_block = raw.split('\ndns:\n', 1)[1]
+    assert '    - ' in dns_block and '[' not in dns_block, f'{path.name} dns block must keep 4-space list syntax for Tower'
 
+    def check_group_graph(name, seen_path):
+        assert name not in seen_path, 'Cycle among selectable policies: ' + name
+        for target in groups[name]['proxies']:
+            if target in groups:
+                check_group_graph(target, seen_path | {name})
 
-for name in groups:
-    check_group_graph(name, set())
-
-
-def choices(pool):
-    # Tower preserves explicit candidates, then appends matching enabled nodes.
-    return {n: list(g['proxies']) + ([x for x in pool if re.search(g['filter'], x)] if g.get('include-all') else []) for n, g in groups.items()}
-
-
-def leaf(name, pool, selected=None, seen=None):
-    selected, seen = selected or {}, seen or set()
-    assert name not in seen, 'Group cycle'
-    if name not in groups:
-        return name
-    candidates = choices(pool)[name]
-    chosen = selected.get(name, candidates[0])
-    assert chosen in candidates, 'Missing node or policy candidate'
-    return leaf(chosen, pool, selected, seen | {name})
-
-
-for pool in [['node-a', 'node-b'], ['任意来源-甲', '任意来源-乙'], []]:
     for name in groups:
-        assert leaf(name, pool) == ('DIRECT' if name == CN else 'REJECT'), 'First import must not silently select a random exit'
-    if pool:
-        assert leaf(F, pool, {G: pool[0]}) == pool[0]
-        assert leaf(A, pool, {G: pool[0]}) == pool[0]
-        assert leaf(C, pool, {G: pool[0], C: pool[1]}) == pool[1]
-        assert leaf(F, pool, {G: pool[0], F: pool[1]}) == pool[1]
-        assert leaf(A, pool, {G: pool[0], A: pool[1]}) == pool[1]
-        assert leaf(ADS, pool, {G: pool[0], ADS: G}) == pool[0]
-        for bank in [HK, US, SG, BK, BU, BS]:
-            assert leaf(bank, pool, {G: pool[0]}) == 'REJECT', 'Regional bank must not inherit the global exit silently'
-            assert leaf(bank, pool, {G: pool[0], bank: pool[1]}) == pool[1]
-        assert leaf(CN, pool, {G: pool[0]}) == 'DIRECT'
-        assert leaf(CN, pool, {CN: pool[1]}) == pool[1]
-        for brand in [FT, WB, TG]:
-            assert leaf(brand, pool, {G: pool[0]}) == 'REJECT'
-            assert leaf(brand, pool, {BK: pool[0], BU: pool[1]}) == pool[0]
-            assert leaf(brand, pool, {BK: pool[0], BU: pool[1], brand: BU}) == pool[1]
+        check_group_graph(name, set())
+
+    def choices(pool):
+        return {n: list(g['proxies']) + ([x for x in pool if re.search(g['filter'], x)] if g.get('include-all') else []) for n, g in groups.items()}
+
+    def leaf(name, pool, selected=None, seen=None):
+        selected, seen = selected or {}, seen or set()
+        assert name not in seen, 'Group cycle'
+        if name not in groups:
+            return name
+        candidates = choices(pool)[name]
+        chosen = selected.get(name, candidates[0])
+        assert chosen in candidates, 'Missing node or policy candidate'
+        return leaf(chosen, pool, selected, seen | {name})
+
+    for pool in [['node-a', 'node-b'], ['任意来源-甲', '任意来源-乙'], []]:
+        for name in groups:
+            want = 'DIRECT' if name in DEFAULT_DIRECT_GROUPS else 'REJECT'
+            assert leaf(name, pool) == want, f'First import default mismatch for {name} in {path.name}'
+        if pool:
+            # Independent locked groups must not inherit 🌍 海外默认 when it is DIRECT/unset.
+            for isolated in [F, A, C, HK, US, SG, BK, BU, BS, HK_SVC, US_SVC]:
+                assert leaf(isolated, pool, {G: pool[0]}) == 'REJECT', f'{isolated} must not follow global exit silently'
+                assert leaf(isolated, pool, {G: 'DIRECT', isolated: pool[1]}) == pool[1]
+                assert leaf(isolated, pool, {G: pool[0], isolated: pool[1]}) == pool[1]
+            assert leaf(ADS, pool, {G: pool[0], ADS: G}) == pool[0]
+            assert leaf(CN, pool, {G: pool[0]}) == 'DIRECT'
+            assert leaf(APPLE, pool, {G: pool[0]}) == 'DIRECT'
+            assert leaf(CN, pool, {CN: pool[1]}) == pool[1]
+            assert leaf(APPLE, pool, {APPLE: pool[1]}) == pool[1]
+            for brand in [FT, WB, TG]:
+                assert leaf(brand, pool, {G: pool[0]}) == 'REJECT'
+                assert leaf(brand, pool, {BK: pool[0], BU: pool[1]}) == pool[0]
+                assert leaf(brand, pool, {BK: pool[0], BU: pool[1], brand: BU}) == pool[1]
+
+    return c, groups, leaf
+
+
+c, groups, leaf_full = check_template_structure(ROOT / 'tower.yaml')
+cqx, groups_qx, leaf_qx = check_template_structure(ROOT / 'tower-qx.yaml')
+assert groups_qx == groups, 'tower-qx.yaml proxy-groups must stay identical to tower.yaml'
+
+
+def fetch_url_with_retry(url, attempts=6):
+    last_err = None
+    for idx in range(attempts):
+        try:
+            request = urllib.request.Request(url, headers={'User-Agent': 'personal-network-rules-validator'})
+            with urllib.request.urlopen(request, timeout=30) as response:
+                data = response.read(8 * 1024 * 1024 + 1)
+                expected_len = response.headers.get('Content-Length')
+                if expected_len and len(data) != int(expected_len):
+                    raise IOError(f'Truncated response for {url}: got {len(data)}, expected {expected_len}')
+                content = yaml.safe_load(data)
+                if not isinstance(content, dict) or not isinstance(content.get('payload'), list) or not content['payload']:
+                    raise ValueError(f'Invalid YAML payload structure for {url}')
+                if not all(isinstance(x, str) for x in content['payload']):
+                    raise ValueError(f'Non-string payload entry for {url}')
+                return data, content['payload']
+        except Exception as exc:
+            last_err = exc
+            if idx + 1 < attempts:
+                time.sleep(0.5 * (idx + 1))
+    raise last_err
+
+
+all_provider_items = {}
+for k, v in c['rule-providers'].items():
+    all_provider_items[k] = v
+for k, v in cqx['rule-providers'].items():
+    if k in all_provider_items:
+        assert all_provider_items[k] == v, f'Provider mismatch between tower.yaml and tower-qx.yaml: {k}'
+    else:
+        all_provider_items[k] = v
 
 
 def get(item):
@@ -92,25 +168,26 @@ def get(item):
     assert provider['interval'] == 86400
     assert provider['behavior'] in ['domain', 'ipcidr'] and provider['format'] == 'yaml'
     assert provider['proxy'] == G
-    personal = 'https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/'
-    if provider['url'].startswith(personal):
-        rel = provider['url'][len(personal):]
+    if provider['url'].startswith(REPO_RAW):
+        rel = provider['url'][len(REPO_RAW):]
         assert rel.startswith('rules/') and '..' not in rel
         data = (ROOT / rel).read_bytes()
+        content = yaml.safe_load(data)
+        assert isinstance(content, dict) and isinstance(content.get('payload'), list) and content['payload']
+        assert all(isinstance(x, str) for x in content['payload'])
+        payload = content['payload']
     else:
-        assert provider['url'].startswith('https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/')
-        request = urllib.request.Request(provider['url'], headers={'User-Agent': 'personal-network-rules-validator'})
-        with urllib.request.urlopen(request, timeout=30) as response:
-            data = response.read(8 * 1024 * 1024 + 1)
+        assert provider['url'].startswith('https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/'), (
+            f'Untrusted upstream provider URL: {provider["url"]}'
+        )
+        data, payload = fetch_url_with_retry(provider['url'])
     assert len(data) <= 8 * 1024 * 1024
-    content = yaml.safe_load(data)
-    assert isinstance(content, dict) and isinstance(content.get('payload'), list) and content['payload']
-    assert all(isinstance(x, str) for x in content['payload'])
-    return name, provider, data, content['payload']
+    return name, provider, data, payload
 
 
-with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
-    loaded = list(ex.map(get, c['rule-providers'].items()))
+with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+    loaded = list(ex.map(get, all_provider_items.items()))
+
 sets = {}
 for name, provider, data, payload in loaded:
     if provider['behavior'] == 'domain':
@@ -118,18 +195,40 @@ for name, provider, data, payload in loaded:
     else:
         sets[name] = [ipaddress.ip_network(v) for v in payload]
 
+# Ensure lightweight mobile CN list stays compact for iOS 50MB Jetsam budget.
+cn_light_count = len(sets['cn-light'][0]) + len(sets['cn-light'][1]) + len(sets['cn-light-extra'][0]) + len(sets['cn-light-extra'][1])
+assert 1000 < cn_light_count < 10000, f'Unexpected lightweight CN size: {cn_light_count}'
+
+# Check no duplicate keys across all personal YAML rule files.
+for ypath in sorted((ROOT / 'rules').glob('*.yaml')):
+    load_yaml_unique(ypath.read_text(), ypath.name)
+
 # Duplicate explicit opposite-policy exceptions need a human decision, not silent precedence.
 direct = yaml.safe_load((ROOT / 'rules/direct.yaml').read_text())['payload']
 proxy = yaml.safe_load((ROOT / 'rules/proxy.yaml').read_text())['payload']
 assert not set(direct) & set(proxy), 'Same entry in direct and proxy exceptions'
 
+# Verify Non-IP rules strictly precede all IP/GEOIP rules in tower-qx.yaml.
+seen_ip_rule = False
+for row in cqx['rules']:
+    z = row.split(',')
+    if z[0] == 'MATCH':
+        continue
+    if z[0] in ('IP-CIDR', 'IP-CIDR6', 'GEOIP'):
+        seen_ip_rule = True
+    elif z[0] == 'RULE-SET':
+        if cqx['rule-providers'][z[1]]['behavior'] == 'ipcidr':
+            seen_ip_rule = True
+        else:
+            assert not seen_ip_rule, f'Non-IP rule {row} appears after IP/GEOIP rule in tower-qx.yaml'
 
-def route(host, rules=None, extra_targets=()):
+
+def route(host, cfg, rules=None, extra_targets=(), geoip_cn_ips=()):
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
         ip = None
-    for row in c['rules'] if rules is None else rules:
+    for row in cfg['rules'] if rules is None else rules:
         z = row.split(',')
         if z[0] == 'MATCH':
             assert z[1] in groups
@@ -139,7 +238,9 @@ def route(host, rules=None, extra_targets=()):
             match = host == z[1] or host.endswith('.' + z[1])
         elif z[0] == 'IP-CIDR' or z[0] == 'IP-CIDR6':
             match = ip is not None and ip in ipaddress.ip_network(z[1])
-        elif z[0] == 'RULE-SET' and c['rule-providers'][z[1]]['behavior'] == 'domain':
+        elif z[0] == 'GEOIP' and z[1] == 'CN':
+            match = host in geoip_cn_ips or (ip is not None and any(ip in net for net in sets['cn-ip']))
+        elif z[0] == 'RULE-SET' and cfg['rule-providers'][z[1]]['behavior'] == 'domain':
             exact, suffix = sets[z[1]]
             parts = host.split('.')
             match = host in exact or any('.'.join(parts[i:]) in suffix for i in range(len(parts)))
@@ -154,8 +255,19 @@ def route(host, rules=None, extra_targets=()):
 cases = {h: 'DIRECT' for h in [
     'tello.com', 'epdg.epc.mnc260.mcc310.pub.3gppnetwork.org',
     'epdg.epc.mnc240.mcc310.pub.3gppnetwork.org', 'test.wifi.t-mobile.com', '192.168.2.22',
+    'captive.apple.com', 'connectivitycheck.gstatic.com', 'www.msftconnecttest.com', 'detectportal.firefox.com',
     'fc00::1', 'router.lan', 'localhost', 'api.deepseek.com', 'www.bilibili.com',
+    'www.baidu.com', 'www.taobao.com', 'www.jd.com', 'www.xiaohongshu.com', 'service.gov.cn',
 ]}
+cases.update({h: APPLE for h in [
+    'mensura.cdn-apple.com', 'appldnld.g.aaplimg.com', 'a1.mzstatic.com', 'swscan.apple.com',
+]})
+cases.update({h: HK_SVC for h in [
+    'www.viu.tv', 'www.mytvsuper.com', 'www.hktvmall.com', 'www.gov.hk',
+]})
+cases.update({h: US_SVC for h in [
+    'www.hulu.com', 'www.max.com', 'www.peacocktv.com', 'www.paramountplus.com', 'www.usps.com',
+]})
 cases.update({h: F for h in ['trade.thinkorswim.com', 'www.tdameritrade.com', 'www.ameritrade.com', 'tos.mx', 'tosmediaserver.schwab.com', 'thinkorswim-services.schwab.com', 'papermoney-services.schwab.com', 'test.schwab.tech', 'thinkorswim-services-b.tos-prd.prd.gcp.schwabcloud.com', 'www.schwab.com.hk', 'www.schwab.com.sg', 'www.hsbc.co.uk', 'www.hsbc.com', 'www2.secure.hsbcnet.com', 'www.privatebanking.hsbc.com', 'www.hsbc.com.au', 'www.interactivebrokers.com', 'api.ibkr.com', 'www.schwab.com', 'www.longbridge.com', 'openapi.longportapp.com']})
 cases.update({h: CN for h in ['www.hsbc.com.cn', 'www.services.online-banking.hsbc.com.cn', 'www.hsbcqh.com.cn', 'www.hsbcinsurance.com.cn', 'www.cn.secure.hsbcnet.com', 'www.icbc.com.cn', 'www.ccb.com', 'www.boc.cn', 'www.abchina.com', 'www.cmbchina.com', 'www.bankcomm.com']})
 cases.update({h: HK for h in ['www.hsbc.com.hk', 'www.services.online-banking.hsbc.com.hk', 'financialplanningpublic.hk.personal-banking.hsbc.com', 'bank.za.group', 'developer.bank.za.group', 'bank-invest.za.group', 'business-internet-banking.za.group', 'cdn.za.group']})
@@ -163,15 +275,14 @@ cases.update({h: US for h in ['www.us.hsbc.com', 'www.security.us.hsbc.com', 'se
 cases.update({h: SG for h in ['www.hsbc.com.sg', 'www.dbs.com.sg', 'internet-banking.dbs.com.sg', 'www.posb.com.sg', 'www.ocbc.com', 'internet.ocbc.com', 'pib.uob.com.sg', 'www.uob.sg', 'www.uobgroup.com.sg', 'www.starryblu.com', 'blog.starryblu.com', 'h2static.wotransfer.com', 'sg.starryblu.com', 'starryblu-public.oss-accelerate.aliyuncs.com']})
 cases.update({h: C for h in ['www.binance.com', 'www.okx.com', 'www.tradingview.com', 'zftksc.cdn-settings.appsflyersdk.com']})
 cases.update({h: A for h in ['claude.ai', 'x.com', 'api.x.com', 'pbs.twimg.com', 'video.twimg.com', 't.co', 'grok.com', 'x.ai', 'chatgpt.com', 'cdn.oaistatic.com', 'api.anthropic.com', 'gemini.google.com', 'generativelanguage.googleapis.com', 'aistudio.google.com', 'perplexity.ai', 'api.githubcopilot.com', 'cursor.com']})
-cases.update({h: G for h in ['www.microsoft.com', 'outlook.live.com', 'login.microsoftonline.com', 'apple.news', 'news-client-search.apple.com', 'gateway.icloud.com', 'www.t-mobile.com', 'raw.githubusercontent.com', 'github.com', '208.54.85.1', 'unlisted-routing-test-7d95.net']})
+cases.update({h: G for h in ['www.microsoft.com', 'outlook.live.com', 'login.microsoftonline.com', 'apple.news', 'news-client-search.apple.com', 'gateway.icloud.com', 'www.t-mobile.com', 'raw.githubusercontent.com', 'github.com', '208.54.85.1', 'unlisted-routing-test-7d95.net', 'hotel-wifi.jp']})
 cases['doubleclick.net'] = ADS
-cases.update({h: A for h in ['copilot.github.com', 'copilot-proxy.githubusercontent.com']})
+cases.update({h: A for h in ['copilot.github.com', 'copilot-proxy.githubusercontent.com', 'copilot-telemetry.githubusercontent.com', 'copilot-telemetry-service.githubusercontent.com']})
 cases.update({h: BU for h in ['trade.thinkorswim.com', 'www.tdameritrade.com', 'www.ameritrade.com', 'tos.mx', 'tosmediaserver.schwab.com', 'thinkorswim-services.schwab.com', 'papermoney-services.schwab.com', 'test.schwab.tech', 'thinkorswim-services-b.tos-prd.prd.gcp.schwabcloud.com', 'www.schwab.com.hk', 'www.schwab.com.sg', 'www.schwab.com']})
 cases.update({h: BK for h in ['www.longbridge.com', 'openapi.longportapp.com', 'openapi.longbridge.com', 'quote.longbridge.cn', 'assets.lbkrs.com']})
 cases.update({h: HK for h in ['www.bochk.com', 'www.icbcasia.com', 'www.hangseng.com', 'www.hkbea.com']})
 cases.update({h: US for h in ['app.mercury.com', 'online.eastwestbank.com', 'www.velobank.com', 'secure.bankofamerica.com']})
-# Test each reviewed institution's suffix, child host, and exact/login host, not
-# just a hand-picked small homepage sample. Derived lists must match the catalog.
+
 financial = catalog()
 for path, expected in outputs(financial).items():
     assert path.read_text() == expected, 'Financial list out of sync: ' + path.name
@@ -182,7 +293,7 @@ for service in financial['services']:
     for host in hosts:
         assert host not in cases or cases[host] == want, ('Conflicting financial test case', host, cases.get(host), want)
         cases[host] = want
-# Regional child and shared login precedences must win over broad parent brands.
+
 cases.update({'online.asia.ccb.com': HK, 'www.ccb.com': CN,
               'cn.cmbwinglungbank.com': CN, 'www.cmbwinglungbank.com': HK,
               'internet-banking.hk.dbs.com': HK, 'www.dbs.com.sg': SG,
@@ -193,59 +304,154 @@ cases.update({'online.asia.ccb.com': HK, 'www.ccb.com': CN,
               'trade.webullfintech.com': WB, 'passport.futunn.com': FT,
               'q.futunn.com': FT, 'www.futusg.com': FT,
               'www.tigerbrokers.com.sg': TG, 'www.itiger.com': TG})
-for host, want in cases.items():
-    assert route(host) == want, (host, route(host), want)
-assert route('insure.za.group') != HK, 'Do not classify every ZA Group business as ZA Bank'
-assert route('www.dbs.com') != SG, 'Do not guess region from a shared group domain'
-assert route('www.ocbc.com.my') != SG, 'Do not classify other-country suffixes as Singapore'
-assert leaf(route('www.hsbc.com.cn'), ['node-a'], {G: 'node-a'}) == 'DIRECT'
-# Regions identify banking services, never the geography of arbitrary nodes.
-for host, region in [('bank.za.group', HK), ('www.us.hsbc.com', US), ('www.hsbc.com.sg', SG)]:
-    assert leaf(route(host), ['arbitrary-name'], {region: 'arbitrary-name'}) == 'arbitrary-name'
-assert c['rules'][-1] == 'MATCH,' + G
-assert not any(x.startswith('AND,') for x in c['rules'])
 
-# Tower adds private Tailscale nodes/rules outside this public credential-free
-# template. Keep that prefix before private-ip; never bake a real tailnet in here.
+for cfg, label in [(c, 'tower.yaml'), (cqx, 'tower-qx.yaml')]:
+    for host, want in cases.items():
+        got = route(host, cfg)
+        assert got == want, (label, host, got, want)
+    assert route('insure.za.group', cfg) != HK, 'Do not classify every ZA Group business as ZA Bank'
+    assert route('www.dbs.com', cfg) != SG, 'Do not guess region from a shared group domain'
+    assert route('www.ocbc.com.my', cfg) != SG, 'Do not classify other-country suffixes as Singapore'
+    assert route('223.5.5.5', cfg) == 'DIRECT'
+    assert route('1.1.1.1', cfg) == G
+    # Verify GEOIP,CN / cn-ip fallback for domains resolved to Chinese IPs.
+    assert route('unlisted-domestic-cdn.example', cfg, geoip_cn_ips={'unlisted-domestic-cdn.example'}) == 'DIRECT'
+    assert cfg['rules'][-1] == 'MATCH,' + G
+    assert not any(x.startswith('AND,') for x in cfg['rules'])
+
+# Dual-mode simulation: Mainland China mode vs Overseas Travel mode (e.g. Japan: 🌍 海外默认 -> DIRECT)
+pool = ['hk-node', 'us-node', 'jp-node', 'sg-node']
+cn_mode = {G: 'hk-node', F: 'us-node', A: 'us-node', C: 'jp-node', HK: 'hk-node', US: 'us-node', SG: 'sg-node', BK: 'hk-node', BU: 'us-node', BS: 'sg-node', HK_SVC: 'hk-node', US_SVC: 'us-node'}
+travel_mode = dict(cn_mode, **{G: 'DIRECT'})
+
+for cfg, leaf, label in [(c, leaf_full, 'tower.yaml'), (cqx, leaf_qx, 'tower-qx.yaml')]:
+    # Mainland mode checks
+    assert leaf(route('mensura.cdn-apple.com', cfg), pool, cn_mode) == 'DIRECT'
+    assert leaf(route('captive.apple.com', cfg), pool, cn_mode) == 'DIRECT'
+    assert leaf(route('apple.news', cfg), pool, cn_mode) == 'hk-node'
+    assert leaf(route('www.baidu.com', cfg), pool, cn_mode) == 'DIRECT'
+    assert leaf(route('x.com', cfg), pool, cn_mode) == 'us-node'
+    # Travel mode (Japan) checks: local & CN sites go DIRECT, locked exits remain pinned!
+    for direct_host in ['www.baidu.com', 'api.deepseek.com', 'www.icbc.com.cn', 'mensura.cdn-apple.com', 'captive.apple.com', 'tello.com', 'epdg.epc.mnc260.mcc310.pub.3gppnetwork.org', 'hotel-wifi.jp', 'github.com']:
+        assert leaf(route(direct_host, cfg), pool, travel_mode) == 'DIRECT', (label, 'travel DIRECT failed', direct_host)
+    for pinned_host, expected_exit in [
+        ('x.com', 'us-node'),
+        ('claude.ai', 'us-node'),
+        ('www.interactivebrokers.com', 'us-node'),
+        ('www.hsbc.com.hk', 'hk-node'),
+        ('www.us.hsbc.com', 'us-node'),
+        ('www.hulu.com', 'us-node'),
+        ('www.viu.tv', 'hk-node'),
+        ('www.binance.com', 'jp-node'),
+    ]:
+        assert leaf(route(pinned_host, cfg), pool, travel_mode) == expected_exit, (label, 'travel pin failed', pinned_host)
+
+# Regional rules must never collide with each other or hk/us non-financial extensions.
+regional_entries = {}
+for name in list(POLICIES) + ['hk', 'us']:
+    entries = yaml.safe_load((ROOT / 'rules' / (name + '.yaml')).read_text())['payload']
+    assert len(entries) == len(set(entries)), 'Duplicate regional exception in ' + name
+    for entry in entries:
+        assert entry not in regional_entries, f'Ambiguous regional exception {entry} in {name} vs {regional_entries[entry]}'
+        regional_entries[entry] = name
+
+# Tailscale prefix compatibility test across both templates.
 ts = 'fixture-tailscale'
 ts_prefix = ['DOMAIN-SUFFIX,fixture-tailnet.example,' + ts,
              'IP-CIDR,100.64.0.0/10,' + ts + ',no-resolve',
              'IP-CIDR6,fd7a:115c:a1e0::/48,' + ts + ',no-resolve']
-for host in ['nas.fixture-tailnet.example', '100.64.0.42', 'fd7a:115c:a1e0::1']:
-    assert route(host, ts_prefix + c['rules'], (ts,)) == ts
-for host, want in cases.items():
-    assert route(host, ts_prefix + c['rules'], (ts,)) == want
-# Regional banks must never have the same explicit exception in two regions.
-regional_entries = {}
-for name in POLICIES:
-    entries = yaml.safe_load((ROOT / 'rules' / (name + '.yaml')).read_text())['payload']
-    assert len(entries) == len(set(entries)), 'Duplicate regional exception'
-    for entry in entries:
-        assert entry not in regional_entries, 'Ambiguous regional exception: ' + entry
-        regional_entries[entry] = name
+for cfg in [c, cqx]:
+    for host in ['nas.fixture-tailnet.example', '100.64.0.42', 'fd7a:115c:a1e0::1']:
+        assert route(host, cfg, ts_prefix + cfg['rules'], (ts,)) == ts
+    for host, want in cases.items():
+        assert route(host, cfg, ts_prefix + cfg['rules'], (ts,)) == want
 
-# Derived artifacts must stay generated from tower.yaml (scripts/gen_overwrites.py).
-derived_rules = [r for r in c['rules'] if not r.startswith('MATCH,')]
-overwrite = yaml.safe_load((ROOT / 'mihomo' / 'openclash-ruleset-overwrite.ini').read_text().split('[YAML]', 1)[1])
-assert overwrite['rule-providers'] == c['rule-providers'], 'OpenClash overwrite module out of sync with tower.yaml'
-assert overwrite['+rules'] == derived_rules, 'OpenClash overwrite rules out of sync with tower.yaml'
-qx = (ROOT / 'qx' / 'filter-remote-snippet.conf').read_text().splitlines()
-qx_remote = [l for l in qx if l.startswith('https://')]
-assert len(qx_remote) == len(derived_rules), 'QX filter_remote snippet out of sync with tower.yaml'
-for line, rule in zip(qx_remote, derived_rules):
+# Ensure active configs/lists contain zero forbidden provider/credential markers.
+for scan_path in (
+    list((ROOT / 'rules').glob('*.yaml'))
+    + list((ROOT / 'dns').glob('*.yaml'))
+    + list((ROOT / 'mihomo').glob('*'))
+    + list((ROOT / 'qx' / 'rules').glob('*.list'))
+    + [ROOT / 'qx' / 'filter-remote-snippet.conf', ROOT / 'qx' / 'dns-snippet.conf', ROOT / 'README.md']
+):
+    if scan_path.is_file():
+        txt = scan_path.read_text()
+        for marker in FORBIDDEN_MARKERS:
+            assert marker not in txt, f'Forbidden marker {marker} in {scan_path.name}'
+
+# Derived artifacts must stay synchronized.
+derived_full_rules = [r for r in c['rules'] if not r.startswith('MATCH,')]
+overwrite = load_yaml_unique((ROOT / 'mihomo' / 'openclash-ruleset-overwrite.ini').read_text().split('[YAML]', 1)[1], 'openclash-ruleset-overwrite.ini')
+assert overwrite['rule-providers'] == c['rule-providers'], 'OpenClash ruleset overwrite out of sync with tower.yaml'
+assert overwrite['+rules'] == derived_full_rules, 'OpenClash overwrite rules out of sync with tower.yaml'
+
+stability = load_yaml_unique((ROOT / 'mihomo' / 'openclash-stability-overwrite.ini').read_text().split('[YAML]', 1)[1], 'openclash-stability-overwrite.ini')
+dns_override = load_yaml_unique((ROOT / 'dns' / 'mihomo.yaml').read_text(), 'dns/mihomo.yaml')
+extra = load_yaml_unique((ROOT / 'mihomo/tello-udp.yaml').read_text(), 'mihomo/tello-udp.yaml')['prepend-rules']
+assert stability['dns']['+fake-ip-filter'] == dns_override['dns']['fake-ip-filter'], 'openclash-stability-overwrite.ini +fake-ip-filter out of sync'
+assert {k: v for k, v in stability['dns'].items() if k != '+fake-ip-filter'} == {k: v for k, v in dns_override['dns'].items() if k != 'fake-ip-filter'}, 'openclash-stability-overwrite.ini dns out of sync'
+assert stability['+rules'] == extra, 'openclash-stability-overwrite.ini +rules out of sync with mihomo/tello-udp.yaml'
+assert not any('private' in r for r in stability['+rules']), 'Stability module must not prepend private rules before Tailscale'
+assert stability['tcp-concurrent'] is True and stability['unified-delay'] is True and stability['sniffer']['enable'] is True
+
+assert len(extra) == 2 and all(x.startswith('AND,') and x.endswith(',DIRECT') for x in extra)
+assert '+.pub.3gppnetwork.org' in dns_override['dns']['fake-ip-filter']
+assert 'captive.apple.com' in dns_override['dns']['fake-ip-filter']
+assert '+.push.apple.com' in dns_override['dns']['fake-ip-filter']
+assert dns_override['dns']['respect-rules'] is True
+# Static/Tailscale exports have no rule-providers; DNS policy must never rely on rule-set:.
+assert not any(k.startswith('rule-set:') for k in dns_override['dns']['nameserver-policy']), 'nameserver-policy must not require rule-providers'
+assert 'geosite:private' in dns_override['dns']['nameserver-policy']
+assert dns_override['dns']['nameserver-policy']['geosite:private'] == ['system']
+assert 'geosite:cn,apple-cn' in dns_override['dns']['nameserver-policy']
+
+# Verify pre-compiled QX native lists and snippet.
+qx_rules_dir = ROOT / 'qx' / 'rules'
+expected_lists = {p.stem + '.list' for p in (ROOT / 'rules').glob('*.yaml') if p.name != 'apple-news.yaml'} | {'private-ip.list', 'geoip-cn.list'}
+assert {p.name for p in qx_rules_dir.glob('*.list')} == expected_lists, 'qx/rules/*.list mismatch'
+assert (qx_rules_dir / 'geoip-cn.list').read_text().splitlines()[-1] == 'geoip, cn, DIRECT'
+assert (qx_rules_dir / 'private-ip.list').read_text().splitlines()[1:] == QX_LOCAL_PRIVATE_CIDRS
+
+qx_lines = (ROOT / 'qx' / 'filter-remote-snippet.conf').read_text().splitlines()
+qx_remote = [l for l in qx_lines if l.startswith('https://')]
+expected_qx_remote_rules = [r for r in cqx['rules'] if not r.startswith('MATCH,')]
+assert len(qx_remote) == len(expected_qx_remote_rules), 'QX filter_remote snippet out of sync with tower-qx.yaml'
+for line, rule in zip(qx_remote, expected_qx_remote_rules):
     parts = rule.split(',')
     fields = line.split(', ')
-    assert fields[0] == c['rule-providers'][parts[1]]['url'], 'QX snippet URL mismatch: ' + parts[1]
-    assert fields[1] == f'tag={parts[1]}' and fields[2] == f'force-policy={parts[2]}', 'QX snippet tag/policy mismatch: ' + parts[1]
-    assert all(x in line for x in ['opt-parser=true', 'update-interval=86400', 'enabled=true'])
-assert 'resource_parser_url = https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/resource-parser.js' in qx
-assert f'final, {G}' in qx
+    if parts[0] == 'GEOIP' and parts[1] == 'CN':
+        assert fields[0] == f'{REPO_RAW}qx/rules/geoip-cn.list'
+        assert fields[1] == 'tag=geoip-cn' and fields[2] == f'force-policy={parts[2]}'
+        assert 'opt-parser=false' in line
+    elif parts[1] == 'private-ip':
+        assert fields[0] == f'{REPO_RAW}qx/rules/private-ip.list'
+        assert fields[1] == 'tag=private-ip' and fields[2] == f'force-policy={parts[2]}'
+        assert 'opt-parser=false' in line
+    else:
+        provider_url = cqx['rule-providers'][parts[1]]['url']
+        if provider_url.startswith(f'{REPO_RAW}rules/'):
+            expected_url = f'{REPO_RAW}qx/rules/{Path(provider_url).stem}.list'
+            assert fields[0] == expected_url and 'opt-parser=false' in line, f'Native QX list expected for {parts[1]}'
+        else:
+            assert fields[0] == provider_url and 'opt-parser=true' in line, f'QX URL mismatch: {parts[1]}'
+        assert fields[1] == f'tag={parts[1]}' and fields[2] == f'force-policy={parts[2]}'
+    assert all(x in line for x in ['update-interval=86400', 'enabled=true'])
+
+assert f'resource_parser_url = {REPO_RAW}qx/resource-parser.js' in qx_lines
+local_section = [l for l in qx_lines[qx_lines.index('[filter_local]') + 1:] if l and not l.startswith('#')]
+assert local_section == [f'final, {G}'], 'QX [filter_local] must contain only final fallback'
+
+qx_dns = (ROOT / 'qx' / 'dns-snippet.conf').read_text()
+qx_dns_lines = [l.strip() for l in qx_dns.splitlines() if l.strip() and not l.strip().startswith('#')]
+assert '[general]' in qx_dns_lines and '[dns]' in qx_dns_lines
+excl_idx = next(i for i, l in enumerate(qx_dns_lines) if l.startswith('dns_exclusion_list='))
+assert qx_dns_lines.index('[general]') < excl_idx < qx_dns_lines.index('[dns]')
+assert 'domain-server=' not in qx_dns
+for req in ['no-ipv6', 'server=/*.cn/223.5.5.5', 'captive.apple.com', '*.pub.3gppnetwork.org', '*.wifi.t-mobile.com', '*.push.apple.com', 'stun.*']:
+    assert req in qx_dns, f'Missing {req} in qx/dns-snippet.conf'
+
 assert 'microsoft' not in c['rule-providers'] and 'personal-apple-news' not in c['rule-providers']
-extra = yaml.safe_load((ROOT / 'mihomo/tello-udp.yaml').read_text())['prepend-rules']
-assert len(extra) == 2 and all(x.startswith('AND,') and x.endswith(',DIRECT') for x in extra)
-dns_override = yaml.safe_load((ROOT / 'dns/mihomo.yaml').read_text())
-assert '+.pub.3gppnetwork.org' in dns_override['dns']['fake-ip-filter']
-assert set(c['dns']) == {'default-nameserver', 'nameserver'}
+
 if args.mihomo_bin:
     with tempfile.TemporaryDirectory(prefix='public-rules-test-') as tmp:
         d = Path(tmp)
@@ -263,5 +469,9 @@ if args.mihomo_bin:
         fixture_config['rules'] = extra + fixture_config['rules']
         path.write_text(yaml.safe_dump(fixture_config, allow_unicode=True, sort_keys=False))
         subprocess.run([args.mihomo_bin, '-t', '-d', tmp, '-f', str(path)], check=True)
-print(f'PASS: {len(groups)} provider-independent groups, {len(loaded)} rule sets, {len(cases)} routing cases, renamed/empty node pools; synthetic nodes only.')
-print('First import: select overseas, Crypto, Hong Kong / US / Singapore bank and brokerage exits. Mainland banking defaults DIRECT; no group auto-selects a country or provider.')
+
+print(
+    f'PASS: {len(groups)} provider-independent groups, {len(loaded)} rule sets '
+    f'(full CN={len(sets["cn"][0])+len(sets["cn"][1])}, mobile CN={cn_light_count}), '
+    f'{len(cases)} routing cases, mainland & travel modes, QX native lists, synthetic nodes only.'
+)

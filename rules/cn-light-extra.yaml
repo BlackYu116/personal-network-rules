@@ -1,0 +1,23 @@
+# 移动端轻量版（tower-qx.yaml）补充国内高频直连后缀，
+# 弥补 MetaCubeX geolocation-cn.yaml 未收录顶级 .cn 及部分国民级 App 主域的空缺，
+# 让国内主流流量免触发 DNS 解析秒直连，其余长尾站点由底部 GEOIP,CN,DIRECT 兜底。
+payload:
+- +.cn
+- +.qq.com
+- +.wechat.com
+- +.weixin.qq.com
+- +.bilibili.com
+- +.bilivideo.com
+- +.taobao.com
+- +.tmall.com
+- +.alipay.com
+- +.alicdn.com
+- +.jd.com
+- +.pinduoduo.com
+- +.douyin.com
+- +.xiaohongshu.com
+- +.meituan.com
+- +.163.com
+- +.126.net
+- +.doubao.com
+- +.deepseek.com

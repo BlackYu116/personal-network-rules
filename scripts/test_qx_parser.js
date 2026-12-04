@@ -60,4 +60,10 @@ test('Metadata placeholders omitted without losing real nodes',()=>{const a=[{..
 test('Unknown field names never leak into errors',()=>{const r=parseNode({...anytls,SENSITIVE_IN_KEY:'value'});error(r,'NODE_OPTION');assert.ok(!JSON.stringify(r).includes('SENSITIVE_IN_KEY'));});
 test('Single-label domains and TLD suffixes are valid QX rules',()=>{const r=run('payload:\n- +.lan\n- +.hsbc\n- +.cn\n- localhost','#policy=direct').result;assert.equal(r.content,'host-suffix, lan, direct\nhost-suffix, hsbc, direct\nhost-suffix, cn, direct\nhost, localhost, direct');});
 test('Control keywords are not domain payload entries',()=>{for(const x of ['MATCH','FINAL','AND','RULE-SET'])error(run('payload:\n- '+x).result,'RULE');});
+test('Apple-CN and geolocation-cn style payloads convert cleanly',()=>{
+  const apple=run('payload:\n- mensura.cdn-apple.com\n- appldnld.g.aaplimg.com\n- a1.mzstatic.com','#policy=🍎 Apple CDN').result;
+  assert.equal(apple.content,'host, mensura.cdn-apple.com, 🍎 Apple CDN\nhost, appldnld.g.aaplimg.com, 🍎 Apple CDN\nhost, a1.mzstatic.com, 🍎 Apple CDN');
+  const cnLight=run("payload:\n  - 'analytics.strava.com'\n  - '+.qq.com'\n  - '+.deepseek.com'",'#policy=DIRECT').result;
+  assert.equal(cnLight.content,'host, analytics.strava.com, DIRECT\nhost-suffix, qq.com, DIRECT\nhost-suffix, deepseek.com, DIRECT');
+});
 console.log('PASS:',count,'parser checks; synthetic fixtures only');

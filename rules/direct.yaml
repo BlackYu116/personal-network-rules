@@ -4,3 +4,10 @@ payload:
 - +.wifi.t-mobile.com
 - +.mnc240.mcc310.pub.3gppnetwork.org
 - +.mnc260.mcc310.pub.3gppnetwork.org
+# 操作系统联网/酒店机场 Wi-Fi 认证页探针（国内外均须直连，避免走代理阻断认证页）
+- captive.apple.com
+- connectivitycheck.gstatic.com
+- connectivitycheck.android.com
+- www.msftconnecttest.com
+- www.msftncsi.com
+- detectportal.firefox.com

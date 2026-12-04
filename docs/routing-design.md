@@ -10,7 +10,7 @@
 
 ## 首次选择与稳定性
 
-海外默认、Crypto及香港/美国/新加坡银行初始REJECT，用户必须分别选定节点；内地银行默认DIRECT。金融和AI/X默认跟随海外默认，必要时直接选择自己的固定节点。广告组默认REJECT，可暂时转海外默认排错。
+海外默认、金融、AI/X、Crypto、港美非金融服务及香港/美国/新加坡银行与券商初始均设为 REJECT，用户必须分别手选固定纯净节点；内地银行与 Apple CDN 默认 DIRECT。这样在出国将海外默认一键切为 DIRECT 时，金融、AI/X 与地区组不会跟着退化成当地直连。广告组默认 REJECT，可暂时转海外默认排错。
 
 这是有意的初始行为，不是为地区组放一个占位符。当前Tower会先保留显式候选、再追加动态节点；这样即使没有可用节点，组也不会因变空而被生成器回退成DIRECT。新增节点通过 `include-all` 纳入候选，现有选择仍由客户端保存情况决定。[Tower解析器](https://github.com/pengchujin/tower/blob/main/Tower/Services/RuleSchemeParser.swift#L398)
 
@@ -48,7 +48,7 @@
 
 - 自有VPS专线组、地区节点组、全部节点中转组：业务组直接看到启用节点。
 - News专用组及共享iCloud端点的特殊代理规则：用户已放弃这项尝试；历史资源保留但新方案不引用。
-- Microsoft整个企业域名直连：国内分类直连，其余走海外默认，AI专用域名仍优先进入AI。
+- Microsoft整个企业域名直连：不引入独立的 `microsoft` 或 `microsoft@cn` 规则集；国内微软域名/IP 依赖通用 `cn`/`cn-ip`/`GEOIP,CN` 直连，其余走海外默认，AI 专用域名仍优先进入 `🤖 AI / X`。
 - `t-mobile.com`整站强制直连：收窄为Wi-Fi Calling相关的 `wifi.t-mobile.com` 与指定ePDG域名；Tello网站直连保持原偏好。
 
 新增 `rules/proxy.yaml`，为“这个域名明确应该走代理”提供独立位置。它只绑定海外默认，不绑定具体节点。
@@ -70,3 +70,9 @@ Copilot的明确业务子域现在先于GitHub全站例外；登录路径共用g
 以[金融服务目录](../data/financial-services.yaml)为维护源，覆盖香港主流银行、美国银行与地区券商，生成13份金融列表。总计15个select组，30个规则集。长桥归香港券商、嘉信/thinkorswim归美国券商；富途/Moomoo、Webull、Tiger的地区网站和共享接口各用同一品牌组，默认跟随香港券商，避免同一App多出口。
 
 更具体的地区子域必须先于父域：建行亚洲先于ccb.com；招商永隆内地分行又先于香港cmbwinglungbank.com；共享Velocity入口先于OCBC新加坡父域。来源和完整迁移说明见[financial-coverage.md](financial-coverage.md)。
+
+## 2026-12-04 升级：18组全球通用与一源双模板
+
+- **Apple CDN 精细直连**：引入 `geosite:apple-cn` 至默认 `DIRECT` 的 `🍎 Apple CDN`，解决 Apple 下载/测速走代理问题，同时不碰 `apple.news` 与 `gateway.icloud.com`。
+- **全球旅居一键切换**：`🤖 AI / X` 与 `🏦 金融` 改为默认 `REJECT` 独立固定手选，不再默认跟随 `🌍 海外默认`；新增 `🇭🇰 香港服务`（`rules/hk.yaml`）与 `🇺🇸 美国服务`（`rules/us.yaml`）。出国（如赴日）时仅需将 `🌍 海外默认` 改为 `DIRECT`，当地网络与中国站点直连，锁区业务纹丝不动。
+- **一源双模板与客户端特性发挥**：`scripts/gen_overwrites.py` 从 `tower.yaml` 派生移动端轻稳版 `tower-qx.yaml`（严格 Non-IP 置顶、`geolocation-cn` + `cn-light-extra` + `GEOIP,CN,DIRECT`），预编译原生 `qx/rules/*.list`（`opt-parser=false`），并生成 Tailscale 兼容的 OpenClash 稳态模块 [openclash-stability-overwrite.ini](../mihomo/openclash-stability-overwrite.ini) 与 [qx/dns-snippet.conf](../qx/dns-snippet.conf)。详情见 [client-differences.md](client-differences.md)。

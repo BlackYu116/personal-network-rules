@@ -1,20 +1,39 @@
 #!/usr/bin/env python3
-"""Regenerate derived rule files from tower.yaml so there is a single source of truth.
+"""Regenerate derived rule files from tower.yaml and single-source inputs.
 
 Outputs:
-  mihomo/openclash-ruleset-overwrite.ini  OpenClash overwrite module (auto-updating rule-providers)
-  qx/filter-remote-snippet.conf           Quantumult X lightweight [filter_remote] block
+  tower-qx.yaml                             Lightweight Tower template for QX / Shadowrocket
+  mihomo/openclash-ruleset-overwrite.ini    OpenClash overwrite module (auto-updating rule-providers)
+  mihomo/openclash-stability-overwrite.ini  OpenClash stability/DNS/Tello module (Tailscale-safe)
+  qx/rules/*.list                           Pre-compiled native QX rule lists from rules/*.yaml
+  qx/filter-remote-snippet.conf             Quantumult X lightweight [filter_remote] + [filter_local]
 
-Run after editing tower.yaml; scripts/validate.py checks the results stay in sync.
+Run after editing tower.yaml, rules/*.yaml, dns/mihomo.yaml, or mihomo/tello-udp.yaml;
+scripts/validate.py verifies all outputs remain synchronized.
 """
-import yaml
 from pathlib import Path
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-c = yaml.safe_load((ROOT / 'tower.yaml').read_text())
-rules = [r for r in c['rules'] if not r.startswith('MATCH,')]
-
+REPO_RAW = 'https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/'
+CN_LIGHT_URL = 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/geolocation-cn.yaml'
 PROVIDER_KEYS = ['type', 'behavior', 'format', 'url', 'path', 'interval', 'proxy']
+
+# Standard private/LAN IP CIDRs kept at the bottom of QX [filter_local] (after all domain rules)
+# so IP rules never force premature local DNS resolution before domain matching.
+QX_LOCAL_PRIVATE_CIDRS = [
+    'ip-cidr, 10.0.0.0/8, DIRECT, no-resolve',
+    'ip-cidr, 100.64.0.0/10, DIRECT, no-resolve',
+    'ip-cidr, 127.0.0.0/8, DIRECT, no-resolve',
+    'ip-cidr, 169.254.0.0/16, DIRECT, no-resolve',
+    'ip-cidr, 172.16.0.0/12, DIRECT, no-resolve',
+    'ip-cidr, 192.168.0.0/16, DIRECT, no-resolve',
+    'ip-cidr, 224.0.0.0/4, DIRECT, no-resolve',
+    'ip6-cidr, ::1/128, DIRECT, no-resolve',
+    'ip6-cidr, fc00::/7, DIRECT, no-resolve',
+    'ip6-cidr, fe80::/10, DIRECT, no-resolve',
+    'ip6-cidr, ff00::/8, DIRECT, no-resolve',
+]
 
 
 def dump_provider(name, body, indent):
@@ -26,8 +45,90 @@ def dump_provider(name, body, indent):
     return lines
 
 
-# --- OpenClash overwrite module -------------------------------------------------
-header = """\
+def format_tower_yaml(header, data):
+    """Serialize a Tower-compatible YAML keeping 4-space indented dns lists."""
+    dns_cfg = data['dns']
+    core = {k: v for k, v in data.items() if k != 'dns'}
+    body = yaml.safe_dump(core, allow_unicode=True, sort_keys=False, width=4096)
+    dns_lines = ['dns:', '  default-nameserver:']
+    dns_lines.extend(f'    - {x}' for x in dns_cfg['default-nameserver'])
+    dns_lines.append('  nameserver:')
+    dns_lines.extend(f'    - {x}' for x in dns_cfg['nameserver'])
+    return header + body + '\n'.join(dns_lines) + '\n'
+
+
+def build_tower_qx(c):
+    """Derive lightweight mobile Tower template (QX / Shadowrocket) from tower.yaml."""
+    providers = {
+        k: dict(v)
+        for k, v in c['rule-providers'].items()
+        if k not in ('private-ip', 'cn', 'cn-ip')
+    }
+    # Preserve key order: insert cn-light and cn-light-extra where cn/cn-ip sat
+    ordered_providers = {}
+    for k, v in c['rule-providers'].items():
+        if k in ('private-ip', 'cn-ip'):
+            continue
+        if k == 'cn':
+            ordered_providers['cn-light'] = {
+                'type': 'http',
+                'behavior': 'domain',
+                'format': 'yaml',
+                'url': CN_LIGHT_URL,
+                'path': './rule-cache/cn-light.yaml',
+                'interval': 86400,
+                'proxy': '🌍 海外默认',
+            }
+            ordered_providers['cn-light-extra'] = {
+                'type': 'http',
+                'behavior': 'domain',
+                'format': 'yaml',
+                'url': f'{REPO_RAW}rules/cn-light-extra.yaml',
+                'path': './rule-cache/cn-light-extra.yaml',
+                'interval': 86400,
+                'proxy': '🌍 海外默认',
+            }
+        else:
+            ordered_providers[k] = providers[k]
+    ordered_providers['private-ip'] = dict(c['rule-providers']['private-ip'])
+
+    # Strict Non-IP first, IP/GEOIP last: remove private-ip from top, replace cn/cn-ip with
+    # cn-light + cn-light-extra + private-ip + GEOIP,CN,DIRECT before MATCH.
+    rules = []
+    for r in c['rules']:
+        if r.startswith('RULE-SET,private-ip,'):
+            continue
+        if r.startswith('RULE-SET,cn,'):
+            rules.append('RULE-SET,cn-light,DIRECT')
+            rules.append('RULE-SET,cn-light-extra,DIRECT')
+            rules.append('RULE-SET,private-ip,DIRECT,no-resolve')
+            rules.append('GEOIP,CN,DIRECT')
+            continue
+        if r.startswith('RULE-SET,cn-ip,'):
+            continue
+        rules.append(r)
+
+    qx_cfg = {
+        'rules': rules,
+        'proxy-groups': c['proxy-groups'],
+        'rule-providers': ordered_providers,
+        'profile': c['profile'],
+        'dns': c['dns'],
+    }
+    header = (
+        '# 移动端轻量版塔台方案（供 Quantumult X / Shadowrocket 导入）；由 scripts/gen_overwrites.py 从 tower.yaml 派生。\n'
+        '# 与 tower.yaml 共用完全相同的 18 个策略组与业务规则，仅做 3 项 iOS 稳定/防 OOM 优化：\n'
+        '#   1. 严格 Non-IP 置顶、IP/GEOIP 置底（private-ip 移至域名规则之后，避免提前触发本地 DNS 解析）。\n'
+        '#   2. 以 MetaCubeX geolocation-cn (~5,574 条) + cn-light-extra + 原生 GEOIP,CN,DIRECT 替代 11 万条 cn.yaml，将常驻内存压回 15-20MB。\n'
+        '#   3. 搭配 qx/filter-remote-snippet.conf 与 qx/dns-snippet.conf 可获得最佳稳定性与全球切换体验。\n'
+    )
+    (ROOT / 'tower-qx.yaml').write_text(format_tower_yaml(header, qx_cfg))
+    return qx_cfg
+
+
+def build_openclash_ruleset_overwrite(c):
+    rules = [r for r in c['rules'] if not r.startswith('MATCH,')]
+    header = """\
 # OpenClash 覆写模块：把 tower.yaml 的全部规则集恢复为远程引用，规则每天自动更新。
 # 内容由 scripts/gen_overwrites.py 从 tower.yaml 生成，不要手改；改 tower.yaml 后重新生成并粘贴。
 #
@@ -45,28 +146,188 @@ header = """\
 #   - 回退：关闭模块开关并重启插件，即回到纯静态导出。
 #
 # Tailscale 配置不要启用本模块：+rules 会把通用内网直连放到专用 Tailscale 规则前。
-# 使用塔台完整静态导出并保留 Tailscale 前置规则；说明见 docs/tailscale.md。
-# 本模块不创建策略组：新增地区银行组后，必须先从塔台重导包含全部组的配置。
+# 含 Tailscale 的配置请改用兼容版稳态模块 mihomo/openclash-stability-overwrite.ini。
+# 本模块不创建策略组：新增策略组后，必须先从塔台重导包含全部组的配置。
 """
-ini = [header, '[YAML]', 'rule-providers:']
-for name, body in c['rule-providers'].items():
-    ini += dump_provider(name, body, '  ')
-ini.append('+rules:')
-for r in rules:
-    ini.append(f'  - "{r}"')
-(ROOT / 'mihomo' / 'openclash-ruleset-overwrite.ini').write_text('\n'.join(ini) + '\n')
+    ini = [header, '[YAML]', 'rule-providers:']
+    for name, body in c['rule-providers'].items():
+        ini += dump_provider(name, body, '  ')
+    ini.append('+rules:')
+    for r in rules:
+        ini.append(f'  - "{r}"')
+    (ROOT / 'mihomo' / 'openclash-ruleset-overwrite.ini').write_text('\n'.join(ini) + '\n')
 
-# --- Quantumult X filter_remote snippet ------------------------------------------
-qx = ['[general]',
-      'resource_parser_url = https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/resource-parser.js',
-      '',
-      '[filter_remote]']
-for r in rules:
-    parts = r.split(',')
-    provider, target = parts[1], parts[2]
-    url = c['rule-providers'][provider]['url']
-    qx.append(f'{url}, tag={provider}, force-policy={target}, opt-parser=true, update-interval=86400, enabled=true')
-qx += ['', '[filter_local]', f'final, {c["rules"][-1].split(",", 1)[1]}']
-(ROOT / 'qx' / 'filter-remote-snippet.conf').write_text('\n'.join(qx) + '\n')
 
-print('Regenerated mihomo/openclash-ruleset-overwrite.ini and qx/filter-remote-snippet.conf from tower.yaml.')
+def build_openclash_stability_overwrite():
+    """Generate Tailscale-safe OpenClash stability overwrite from dns/mihomo.yaml and mihomo/tello-udp.yaml."""
+    dns_override = yaml.safe_load((ROOT / 'dns' / 'mihomo.yaml').read_text())
+    tello_udp = yaml.safe_load((ROOT / 'mihomo' / 'tello-udp.yaml').read_text())
+    # Use +fake-ip-filter in OpenClash overwrite so device-existing LAN/custom exceptions are
+    # appended (unioned) instead of replaced. Also quote nameserver-policy keys for Ruby/OpenClash safety.
+    dns_cfg = {}
+    for k, v in dns_override['dns'].items():
+        if k == 'fake-ip-filter':
+            dns_cfg['+fake-ip-filter'] = v
+        else:
+            dns_cfg[k] = v
+
+    stability_yaml = {
+        'tcp-concurrent': True,
+        'unified-delay': True,
+        'find-process-mode': 'off',
+        'sniffer': {
+            'enable': True,
+            'force-dns-mapping': True,
+            'parse-pure-ip': True,
+            'override-destination': False,
+            'sniff': {
+                'HTTP': {'ports': [80, '8080-8880'], 'override-destination': True},
+                'TLS': {'ports': [443, 8443]},
+                'QUIC': {'ports': [443, 8443]},
+            },
+            'skip-domain': [
+                'Mijia Cloud',
+                '+.push.apple.com',
+            ],
+        },
+        'dns': dns_cfg,
+        '+rules': list(tello_udp['prepend-rules']),
+    }
+    header = """\
+# OpenClash 稳态调优覆写模块（兼容 Tailscale 前置规则！）：
+# 由 scripts/gen_overwrites.py 从 dns/mihomo.yaml 与 mihomo/tello-udp.yaml 生成，不要手改。
+#
+# 本模块解决什么问题：
+#   1. 补回塔台无法无损透传的 Mihomo 高级 DNS（respect-rules / 国内外分流 DoH / 零 rule-set 依赖，纯静态导出也可启动）。
+#   2. 通过 +fake-ip-filter 追加合并完整例外（Tello ePDG / Apple 推送 / captive.apple.com / NTP / STUN），不覆盖设备原有例外。
+#   3. 开启 tcp-concurrent、unified-delay 与 sniffer 流量嗅探，关闭 find-process-mode 降低软路由负载。
+#   4. 仅前置 Tello UDP 500/4500 两条兜底直连规则，绝不含 private/private-ip，因此 100% 兼容 Tailscale。
+#
+# 配套在 OpenClash 界面建议手动确认的 3 个开关（不在 YAML 覆写内，改前可回退）：
+#   - 「覆写设置」→「TUN 堆栈类型」：若使用 gVisor 偶发断流，可 A/B 切换为 mixed 并观察 48 小时。
+#   - 「模式设置」→「防火墙流量卸载」：保持「无」（避免与 TUN/Fake-IP 策略路由冲突）。
+#   - 「插件设置」→「禁用 QUIC」：保持开启（海外 UDP 443 易被 QoS，回落 TCP 更稳）。
+#
+# 应用步骤：OpenClash「运行状态」→「覆写模块」→「+ 添加新模块」→ 匹配配置文件填 all → 粘贴保存并启用 → 重启插件。
+"""
+    dumped = yaml.safe_dump(stability_yaml, allow_unicode=True, sort_keys=False, width=4096)
+    # Quote nameserver-policy keys containing ':' for safer OpenClash/Ruby YAML merging
+    fixed_lines = []
+    in_policy = False
+    for line in dumped.splitlines():
+        if line == '  nameserver-policy:':
+            in_policy = True
+            fixed_lines.append(line)
+            continue
+        if in_policy:
+            if line.startswith('  ') and not line.startswith('    '):
+                in_policy = False
+            elif line.startswith('    ') and not line.startswith('    -') and line.endswith(':'):
+                key = line[4:-1]
+                if not (key.startswith("'") or key.startswith('"')):
+                    line = f'    "{key}":'
+        fixed_lines.append(line)
+    content = f"{header}\n[YAML]\n" + '\n'.join(fixed_lines) + '\n'
+    (ROOT / 'mihomo' / 'openclash-stability-overwrite.ini').write_text(content)
+
+
+def build_qx_lists():
+    """Pre-compile personal rules/*.yaml into native QX .list files (omitting policy placeholder)."""
+    out_dir = ROOT / 'qx' / 'rules'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    header = '# Generated by scripts/gen_overwrites.py from rules/{name}.yaml; do not edit manually.\n'
+    generated = set()
+    for yaml_path in sorted((ROOT / 'rules').glob('*.yaml')):
+        if yaml_path.name == 'apple-news.yaml':
+            continue
+        stem = yaml_path.stem
+        data = yaml.safe_load(yaml_path.read_text())
+        lines = [header.format(name=stem).rstrip('\n')]
+        for entry in data['payload']:
+            v = entry.strip()
+            if v.startswith('+.'):
+                lines.append(f'host-suffix, {v[2:]}, proxy')
+            elif v.startswith('*.'):
+                lines.append(f'host-wildcard, {v}, proxy')
+            else:
+                lines.append(f'host, {v}, proxy')
+        target = out_dir / f'{stem}.list'
+        target.write_text('\n'.join(lines) + '\n')
+        generated.add(target.name)
+
+    private_ip_lines = ['# Generated by scripts/gen_overwrites.py; private/LAN IP CIDRs with no-resolve.']
+    private_ip_lines.extend(QX_LOCAL_PRIVATE_CIDRS)
+    (out_dir / 'private-ip.list').write_text('\n'.join(private_ip_lines) + '\n')
+    generated.add('private-ip.list')
+
+    geoip_cn_lines = ['# Generated by scripts/gen_overwrites.py; native QX GeoIP CN fallback.', 'geoip, cn, DIRECT']
+    (out_dir / 'geoip-cn.list').write_text('\n'.join(geoip_cn_lines) + '\n')
+    generated.add('geoip-cn.list')
+
+    for stale in out_dir.glob('*.list'):
+        if stale.name not in generated:
+            stale.unlink()
+
+
+def build_qx_filter_remote_snippet(qx_cfg):
+    """Generate lightweight QX [filter_remote] + [filter_local] snippet from tower-qx.yaml."""
+    qx = [
+        '# Quantumult X 轻量远程分流片段：由 scripts/gen_overwrites.py 从 tower-qx.yaml 派生。',
+        '# 仓库自维护列表已预编译为原生 qx/rules/*.list（opt-parser=false，零 JS 解析内存峰值）。',
+        '# private-ip 与 geoip-cn 放在 [filter_remote] 最底部，[filter_local] 仅留 final 兜底，',
+        '# 确保 Non-IP 严格先于 IP/GEOIP，避免在域名匹配前提前触发本地 DNS 解析。',
+        '',
+        '[general]',
+        f'resource_parser_url = {REPO_RAW}qx/resource-parser.js',
+        '',
+        '[filter_remote]',
+    ]
+    for r in qx_cfg['rules']:
+        parts = r.split(',')
+        if parts[0] == 'MATCH':
+            continue
+        if parts[0] == 'GEOIP' and parts[1] == 'CN':
+            qx.append(
+                f'{REPO_RAW}qx/rules/geoip-cn.list, tag=geoip-cn, force-policy={parts[2]}, '
+                f'opt-parser=false, update-interval=86400, enabled=true'
+            )
+            continue
+        provider, target = parts[1], parts[2]
+        if provider == 'private-ip':
+            qx.append(
+                f'{REPO_RAW}qx/rules/private-ip.list, tag=private-ip, force-policy={target}, '
+                f'opt-parser=false, update-interval=86400, enabled=true'
+            )
+            continue
+        url = qx_cfg['rule-providers'][provider]['url']
+        if url.startswith(f'{REPO_RAW}rules/') and url.endswith('.yaml'):
+            fname = Path(url).stem
+            native_url = f'{REPO_RAW}qx/rules/{fname}.list'
+            qx.append(
+                f'{native_url}, tag={provider}, force-policy={target}, '
+                f'opt-parser=false, update-interval=86400, enabled=true'
+            )
+        else:
+            qx.append(
+                f'{url}, tag={provider}, force-policy={target}, '
+                f'opt-parser=true, update-interval=86400, enabled=true'
+            )
+    qx += ['', '[filter_local]', f'final, {qx_cfg["rules"][-1].split(",", 1)[1]}']
+    (ROOT / 'qx' / 'filter-remote-snippet.conf').write_text('\n'.join(qx) + '\n')
+
+
+def main():
+    c = yaml.safe_load((ROOT / 'tower.yaml').read_text())
+    qx_cfg = build_tower_qx(c)
+    build_openclash_ruleset_overwrite(c)
+    build_openclash_stability_overwrite()
+    build_qx_lists()
+    build_qx_filter_remote_snippet(qx_cfg)
+    print(
+        'Regenerated tower-qx.yaml, mihomo/openclash-ruleset-overwrite.ini, '
+        'mihomo/openclash-stability-overwrite.ini, qx/rules/*.list, and qx/filter-remote-snippet.conf.'
+    )
+
+
+if __name__ == '__main__':
+    main()

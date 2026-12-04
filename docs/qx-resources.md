@@ -92,10 +92,10 @@ https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/reso
 你已从塔台导入完整QX配置、对应策略组存在后，可将**个人域名列表**作为QX远程分流资源引用。例如在现有 `[filter_remote]` 中加入：
 
 ```ini
-https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/ai-x.yaml#policy=proxy, tag=个人AI-X, force-policy=🤖 AI / X, opt-parser=true, update-interval=86400, enabled=true
+https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/rules/ai-x.list, tag=个人AI-X, force-policy=🤖 AI / X, opt-parser=false, update-interval=86400, enabled=true
 ```
 
-它会将payload转换成QX原生规则，再由 `force-policy` 绑定现有业务组。其他对应关系为 `direct.yaml → direct`、`finance.yaml → 🏦 金融`、`crypto.yaml → 🪙 Crypto`、`proxy.yaml → 🌍 海外默认`。
+它直接引用预编译的 QX 原生 `.list`（零 JS 解析开支），再由 `force-policy` 绑定现有业务组。完整 34 条远程列表可直接参考 [qx/filter-remote-snippet.conf](../qx/filter-remote-snippet.conf)。
 
 **不要不检查就叠加到旧静态规则上。** 需要在QX查看匹配顺序，并移除旧配置中与该个人列表重复的静态条目；否则“GitHub删掉了域名，本机旧行仍生效”。首次过渡建议仍使用塔台刷新导出；确认对应规则资源独立生效后，再将这几个小列表转为日常自动更新。本次没有改你的现有配置，也没有擅自搬迁规则优先级。
 
