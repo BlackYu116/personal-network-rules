@@ -20,7 +20,7 @@
 
 ## 当前自动规则模块的边界
 
-`mihomo/openclash-ruleset-overwrite.ini` 使用 `+rules` 前置整套规则，其中包含通用私有地址直连。它会抢在导出文件的 Tailscale 专用规则前面，因此**含内置 Tailscale 的配置不要启用这个模块**；可改用兼容 Tailscale 的 [mihomo/openclash-stability-overwrite.ini](../mihomo/openclash-stability-overwrite.ini)（仅含高级 DNS、Sniffer、并发参数与 Tello UDP 兜底，不前置 `private`/`private-ip`）。
+`mihomo/openclash-ruleset.conf` 使用 `+rules` 前置整套规则，其中包含通用私有地址直连。它会抢在导出文件的 Tailscale 专用规则前面，因此**含内置 Tailscale 的配置不要启用这个模块**；可改用兼容 Tailscale 的 [mihomo/openclash-stability.conf](../mihomo/openclash-stability.conf)（仅含高级 DNS、Sniffer、并发参数与 Tello UDP 兜底，不前置 `private`/`private-ip`）。
 
 模块只带规则和 provider，不会创建新增策略组。十八组规则不能叠加到旧导出上，否则会出现“proxy not found”。QX 的轻量远程片段同样要求先有完整的新策略组。
 

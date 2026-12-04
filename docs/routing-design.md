@@ -55,13 +55,13 @@
 
 ## 格式兼容与非目标
 
-通用性指**不依赖节点来源**，不代表各内核功能完全一致。Mihomo的逻辑UDP规则仍独立存放；QX不尝试转换它们。Tower对DNS的可映射字段有限；高级DNS留在内核专用片段。QX远程与本地规则的优先级还需按[qx-remote-rules.md](qx-remote-rules.md)处理。
+通用性指**不依赖节点来源**，不代表各内核功能完全一致。Mihomo的逻辑UDP规则仍独立存放；QX不尝试转换它们。Tower对DNS的可映射字段有限；高级DNS留在内核专用片段。QX远程与本地规则的优先级还需按[安装手册](setup-guide.md)处理。
 
 本次只更新公开规则和说明，不修改你的运行配置、不登录银行或交易账户、不更改服务器，不启用News重写/MITM。
 
 ## 银行按地区分组
 
-四个银行组优先于共享HSBC和通用中国分类；内地默认DIRECT，香港/美国/新加坡默认REJECT待手选。金融组保留原名，承担券商和共享域名兜底。已核实域名、官方来源、地区共享端点及Global View边界见[bank-regions.md](bank-regions.md)。
+四个银行组优先于共享HSBC和通用中国分类；内地默认DIRECT，香港/美国/新加坡默认REJECT待手选。金融组保留原名，承担券商和共享域名兜底。已核实域名、官方来源及边界见[financial-coverage.md](financial-coverage.md)。
 
 Copilot的明确业务子域现在先于GitHub全站例外；登录路径共用github.com或api.github.com时仍不能按URL路径区分，不把整个GitHub改归AI。端点依据：[GitHub官方允许列表](https://docs.github.com/en/copilot/reference/copilot-allowlist-reference)。
 
@@ -75,4 +75,4 @@ Copilot的明确业务子域现在先于GitHub全站例外；登录路径共用g
 
 - **Apple CDN 精细直连**：引入 `geosite:apple-cn` 至默认 `DIRECT` 的 `🍎 Apple CDN`，解决 Apple 下载/测速走代理问题，同时不碰 `apple.news` 与 `gateway.icloud.com`。
 - **全球旅居一键切换**：`🤖 AI / X` 与 `🏦 金融` 改为默认 `REJECT` 独立固定手选，不再默认跟随 `🌍 海外默认`；新增 `🇭🇰 香港服务`（`rules/hk.yaml`）与 `🇺🇸 美国服务`（`rules/us.yaml`）。出国（如赴日）时仅需将 `🌍 海外默认` 改为 `DIRECT`，当地网络与中国站点直连，锁区业务纹丝不动。
-- **一源双模板与客户端特性发挥**：`scripts/gen_overwrites.py` 从 `tower.yaml` 派生移动端轻稳版 `tower-qx.yaml`（严格 Non-IP 置顶、`geolocation-cn` + `cn-light-extra` + `GEOIP,CN,DIRECT`），预编译原生 `qx/rules/*.list`（`opt-parser=false`），并生成 Tailscale 兼容的 OpenClash 稳态模块 [openclash-stability-overwrite.ini](../mihomo/openclash-stability-overwrite.ini) 与 [qx/dns-snippet.conf](../qx/dns-snippet.conf)。详情见 [client-differences.md](client-differences.md)。
+- **一源双模板与客户端特性发挥**：`scripts/gen_overwrites.py` 从 `tower.yaml` 派生移动端轻稳版 `tower-qx.yaml`（严格 Non-IP 置顶、`geolocation-cn` + `cn-light-extra` + `GEOIP,CN,DIRECT`），预编译原生 `qx/rules/*.list`（`opt-parser=false`），并生成 Tailscale 兼容的 OpenClash 稳态模块 [openclash-stability.conf](../mihomo/openclash-stability.conf)、[shadowrocket/stability.sgmodule](../shadowrocket/stability.sgmodule) 与 [qx/dns-snippet.conf](../qx/dns-snippet.conf)。详情见 [setup-guide.md](setup-guide.md)。

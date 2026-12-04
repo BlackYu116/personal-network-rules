@@ -2,11 +2,12 @@
 """Regenerate derived rule files from tower.yaml and single-source inputs.
 
 Outputs:
-  tower-qx.yaml                             Lightweight Tower template for QX / Shadowrocket
-  mihomo/openclash-ruleset-overwrite.ini    OpenClash overwrite module (auto-updating rule-providers)
-  mihomo/openclash-stability-overwrite.ini  OpenClash stability/DNS/Tello module (Tailscale-safe)
-  qx/rules/*.list                           Pre-compiled native QX rule lists from rules/*.yaml
-  qx/filter-remote-snippet.conf             Quantumult X lightweight [filter_remote] + [filter_local]
+  tower-qx.yaml                         Lightweight Tower template for QX / Shadowrocket
+  mihomo/openclash-ruleset.conf         OpenClash overwrite module (auto-updating rule-providers)
+  mihomo/openclash-stability.conf       OpenClash stability/DNS/Tello module (Tailscale-safe)
+  shadowrocket/stability.sgmodule       Shadowrocket / Surge native stability & Tello module
+  qx/rules/*.list                       Pre-compiled native QX rule lists from rules/*.yaml
+  qx/filter-remote-snippet.conf         Quantumult X lightweight [filter_remote] + [filter_local]
 
 Run after editing tower.yaml, rules/*.yaml, dns/mihomo.yaml, or mihomo/tello-udp.yaml;
 scripts/validate.py verifies all outputs remain synchronized.
@@ -19,7 +20,7 @@ REPO_RAW = 'https://raw.githubusercontent.com/BlackYu116/personal-network-rules/
 CN_LIGHT_URL = 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/geolocation-cn.yaml'
 PROVIDER_KEYS = ['type', 'behavior', 'format', 'url', 'path', 'interval', 'proxy']
 
-# Standard private/LAN IP CIDRs kept at the bottom of QX [filter_local] (after all domain rules)
+# Standard private/LAN IP CIDRs kept at the bottom of QX [filter_remote] (after all domain rules)
 # so IP rules never force premature local DNS resolution before domain matching.
 QX_LOCAL_PRIVATE_CIDRS = [
     'ip-cidr, 10.0.0.0/8, DIRECT, no-resolve',
@@ -64,7 +65,6 @@ def build_tower_qx(c):
         for k, v in c['rule-providers'].items()
         if k not in ('private-ip', 'cn', 'cn-ip')
     }
-    # Preserve key order: insert cn-light and cn-light-extra where cn/cn-ip sat
     ordered_providers = {}
     for k, v in c['rule-providers'].items():
         if k in ('private-ip', 'cn-ip'):
@@ -92,8 +92,6 @@ def build_tower_qx(c):
             ordered_providers[k] = providers[k]
     ordered_providers['private-ip'] = dict(c['rule-providers']['private-ip'])
 
-    # Strict Non-IP first, IP/GEOIP last: remove private-ip from top, replace cn/cn-ip with
-    # cn-light + cn-light-extra + private-ip + GEOIP,CN,DIRECT before MATCH.
     rules = []
     for r in c['rules']:
         if r.startswith('RULE-SET,private-ip,'):
@@ -120,7 +118,7 @@ def build_tower_qx(c):
         '# 与 tower.yaml 共用完全相同的 18 个策略组与业务规则，仅做 3 项 iOS 稳定/防 OOM 优化：\n'
         '#   1. 严格 Non-IP 置顶、IP/GEOIP 置底（private-ip 移至域名规则之后，避免提前触发本地 DNS 解析）。\n'
         '#   2. 以 MetaCubeX geolocation-cn (~5,574 条) + cn-light-extra + 原生 GEOIP,CN,DIRECT 替代 11 万条 cn.yaml，将常驻内存压回 15-20MB。\n'
-        '#   3. 搭配 qx/filter-remote-snippet.conf 与 qx/dns-snippet.conf 可获得最佳稳定性与全球切换体验。\n'
+        '#   3. 搭配 qx/filter-remote-snippet.conf / qx/dns-snippet.conf 或 shadowrocket/stability.sgmodule 可获得最佳稳定性。\n'
     )
     (ROOT / 'tower-qx.yaml').write_text(format_tower_yaml(header, qx_cfg))
     return qx_cfg
@@ -129,25 +127,12 @@ def build_tower_qx(c):
 def build_openclash_ruleset_overwrite(c):
     rules = [r for r in c['rules'] if not r.startswith('MATCH,')]
     header = """\
-# OpenClash 覆写模块：把 tower.yaml 的全部规则集恢复为远程引用，规则每天自动更新。
-# 内容由 scripts/gen_overwrites.py 从 tower.yaml 生成，不要手改；改 tower.yaml 后重新生成并粘贴。
+# OpenClash 覆写模块（.conf 可直接上传）：把 tower.yaml 的全部规则集恢复为远程引用，规则每天自动更新。
+# 内容由 scripts/gen_overwrites.py 从 tower.yaml 生成，不要手改。
 #
-# 应用步骤（由用户在 OpenClash 中执行，应用会重启插件、可能短暂断网）：
-#   1. OpenClash「运行状态」页顶部 →「覆写模块」→ 左栏底部「+ 添加新模块」。
-#   2. 粘贴本文件全部内容保存；「匹配配置文件」填 all。
-#   3. 打开该模块的启用开关，然后重启 OpenClash 插件（仅保存不生效）。
-#
-# 效果与回退：
-#   - 全部规则集改为 rule-providers 远程更新；改 GitHub 上 rules/*.yaml 后，
-#     路由器一天内自动跟上，或在「规则集」页手动更新，无需塔台重新导出。
-#     塔台重导出仍用于换节点、改组结构或基础DNS。
-#   - 规则集下载失败时内核照常启动：失败的集合不命中，流量落到塔台导出的
-#     静态规则，安全降级；恢复后按间隔自动重试。
-#   - 回退：关闭模块开关并重启插件，即回到纯静态导出。
-#
-# Tailscale 配置不要启用本模块：+rules 会把通用内网直连放到专用 Tailscale 规则前。
-# 含 Tailscale 的配置请改用兼容版稳态模块 mihomo/openclash-stability-overwrite.ini。
-# 本模块不创建策略组：新增策略组后，必须先从塔台重导包含全部组的配置。
+# 应用步骤：OpenClash「运行状态」→「覆写模块」→ 上传本文件（匹配配置文件填 all）→ 启用 → 重启插件。
+# Tailscale 配置不要启用本模块（+rules 会把通用私网直连放到 Tailscale 前面），请改用 mihomo/openclash-stability.conf。
+# 本模块不创建策略组：塔台新增组后，必须先完整重导配置再启用。
 """
     ini = [header, '[YAML]', 'rule-providers:']
     for name, body in c['rule-providers'].items():
@@ -155,22 +140,11 @@ def build_openclash_ruleset_overwrite(c):
     ini.append('+rules:')
     for r in rules:
         ini.append(f'  - "{r}"')
-    (ROOT / 'mihomo' / 'openclash-ruleset-overwrite.ini').write_text('\n'.join(ini) + '\n')
+    (ROOT / 'mihomo' / 'openclash-ruleset.conf').write_text('\n'.join(ini) + '\n')
 
 
-def build_openclash_stability_overwrite():
-    """Generate Tailscale-safe OpenClash stability overwrite from dns/mihomo.yaml and mihomo/tello-udp.yaml."""
-    dns_override = yaml.safe_load((ROOT / 'dns' / 'mihomo.yaml').read_text())
-    tello_udp = yaml.safe_load((ROOT / 'mihomo' / 'tello-udp.yaml').read_text())
-    # Use +fake-ip-filter in OpenClash overwrite so device-existing LAN/custom exceptions are
-    # appended (unioned) instead of replaced. Also quote nameserver-policy keys for Ruby/OpenClash safety.
-    dns_cfg = {}
-    for k, v in dns_override['dns'].items():
-        if k == 'fake-ip-filter':
-            dns_cfg['+fake-ip-filter'] = v
-        else:
-            dns_cfg[k] = v
-
+def build_openclash_stability_overwrite(dns_override, tello_udp):
+    """Generate Tailscale-safe OpenClash stability overwrite (.conf) from dns/mihomo.yaml and mihomo/tello-udp.yaml."""
     stability_yaml = {
         'tcp-concurrent': True,
         'unified-delay': True,
@@ -190,28 +164,28 @@ def build_openclash_stability_overwrite():
                 '+.push.apple.com',
             ],
         },
-        'dns': dns_cfg,
+        'dns': dns_override['dns'],
         '+rules': list(tello_udp['prepend-rules']),
     }
     header = """\
-# OpenClash 稳态调优覆写模块（兼容 Tailscale 前置规则！）：
+# OpenClash 稳态调优覆写模块（.conf 可直接上传，100% 兼容 Tailscale 前置规则！）：
 # 由 scripts/gen_overwrites.py 从 dns/mihomo.yaml 与 mihomo/tello-udp.yaml 生成，不要手改。
 #
 # 本模块解决什么问题：
-#   1. 补回塔台无法无损透传的 Mihomo 高级 DNS（respect-rules / 国内外分流 DoH / 零 rule-set 依赖，纯静态导出也可启动）。
-#   2. 通过 +fake-ip-filter 追加合并完整例外（Tello ePDG / Apple 推送 / captive.apple.com / NTP / STUN），不覆盖设备原有例外。
+#   1. 补回塔台无法透传的 Mihomo 高级 DNS（respect-rules / 国内外分流 DoH / 显式国内及 Apple CDN 兜底，不依赖 GeoSite.dat 或 rule-set:）。
+#   2. 使用标准 fake-ip-filter 完整合并默认 LAN/系统例外 + Tello ePDG / Apple Push / captive.apple.com / NTP / STUN。
 #   3. 开启 tcp-concurrent、unified-delay 与 sniffer 流量嗅探，关闭 find-process-mode 降低软路由负载。
-#   4. 仅前置 Tello UDP 500/4500 两条兜底直连规则，绝不含 private/private-ip，因此 100% 兼容 Tailscale。
+#   4. 仅前置 Tello UDP 500/4500 两条兜底直连规则，绝不含 private/private-ip，因此兼容 Tailscale。
 #
-# 配套在 OpenClash 界面建议手动确认的 3 个开关（不在 YAML 覆写内，改前可回退）：
+# 配套在 OpenClash 界面建议手动确认的 3 个开关（改前可回退）：
 #   - 「覆写设置」→「TUN 堆栈类型」：若使用 gVisor 偶发断流，可 A/B 切换为 mixed 并观察 48 小时。
 #   - 「模式设置」→「防火墙流量卸载」：保持「无」（避免与 TUN/Fake-IP 策略路由冲突）。
 #   - 「插件设置」→「禁用 QUIC」：保持开启（海外 UDP 443 易被 QoS，回落 TCP 更稳）。
+#   - 若本模块已包含 Tello/Wi-Fi Calling 例外，自带的 Tello/Wi-Fi Calling 覆写模块可保持关闭避免重复。
 #
-# 应用步骤：OpenClash「运行状态」→「覆写模块」→「+ 添加新模块」→ 匹配配置文件填 all → 粘贴保存并启用 → 重启插件。
+# 应用步骤：OpenClash「运行状态」→「覆写模块」→「上传模块」本 .conf 文件（匹配配置文件填 all）→ 启用 → 重启插件。
 """
     dumped = yaml.safe_dump(stability_yaml, allow_unicode=True, sort_keys=False, width=4096)
-    # Quote nameserver-policy keys containing ':' for safer OpenClash/Ruby YAML merging
     fixed_lines = []
     in_policy = False
     for line in dumped.splitlines():
@@ -228,11 +202,54 @@ def build_openclash_stability_overwrite():
                     line = f'    "{key}":'
         fixed_lines.append(line)
     content = f"{header}\n[YAML]\n" + '\n'.join(fixed_lines) + '\n'
-    (ROOT / 'mihomo' / 'openclash-stability-overwrite.ini').write_text(content)
+    (ROOT / 'mihomo' / 'openclash-stability.conf').write_text(content)
+
+
+def to_surge_host(pattern):
+    """Convert Mihomo +.domain syntax to Surge/Shadowrocket *.domain syntax."""
+    if pattern.startswith('+.'):
+        return '*.' + pattern[2:]
+    return pattern
+
+
+def build_shadowrocket_module(dns_override):
+    """Generate Shadowrocket / Surge native .sgmodule from dns/mihomo.yaml."""
+    out_dir = ROOT / 'shadowrocket'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    real_ip_hosts = []
+    for item in dns_override['dns']['fake-ip-filter']:
+        converted = to_surge_host(item)
+        if converted not in real_ip_hosts:
+            real_ip_hosts.append(converted)
+    skip_proxy = [
+        '127.0.0.1',
+        '192.168.0.0/16',
+        '10.0.0.0/8',
+        '172.16.0.0/12',
+        '100.64.0.0/10',
+        'localhost',
+        '*.local',
+        'captive.apple.com',
+        '*.pub.3gppnetwork.org',
+        '*.wifi.t-mobile.com',
+    ]
+    lines = [
+        '#!name=Personal Network Stability & Travel',
+        '#!desc=Disable IPv6 leak, bypass Captive Portal / LAN, and keep real-IP DNS for Tello Wi-Fi Calling, Apple Push, NTP, and STUN.',
+        '# Generated by scripts/gen_overwrites.py from dns/mihomo.yaml; install in Shadowrocket via URL.',
+        '',
+        '[General]',
+        'ipv6 = false',
+        'bypass-system = true',
+        'skip-proxy = %APPEND% ' + ', '.join(skip_proxy),
+        'always-real-ip = %APPEND% ' + ', '.join(real_ip_hosts),
+        'dns-server = system, 223.5.5.5, 119.29.29.29',
+    ]
+    (out_dir / 'stability.sgmodule').write_text('\n'.join(lines) + '\n')
 
 
 def build_qx_lists():
-    """Pre-compile personal rules/*.yaml into native QX .list files (omitting policy placeholder)."""
+    """Pre-compile personal rules/*.yaml into native QX .list files."""
     out_dir = ROOT / 'qx' / 'rules'
     out_dir.mkdir(parents=True, exist_ok=True)
     header = '# Generated by scripts/gen_overwrites.py from rules/{name}.yaml; do not edit manually.\n'
@@ -318,14 +335,17 @@ def build_qx_filter_remote_snippet(qx_cfg):
 
 def main():
     c = yaml.safe_load((ROOT / 'tower.yaml').read_text())
+    dns_override = yaml.safe_load((ROOT / 'dns' / 'mihomo.yaml').read_text())
+    tello_udp = yaml.safe_load((ROOT / 'mihomo' / 'tello-udp.yaml').read_text())
     qx_cfg = build_tower_qx(c)
     build_openclash_ruleset_overwrite(c)
-    build_openclash_stability_overwrite()
+    build_openclash_stability_overwrite(dns_override, tello_udp)
+    build_shadowrocket_module(dns_override)
     build_qx_lists()
     build_qx_filter_remote_snippet(qx_cfg)
     print(
-        'Regenerated tower-qx.yaml, mihomo/openclash-ruleset-overwrite.ini, '
-        'mihomo/openclash-stability-overwrite.ini, qx/rules/*.list, and qx/filter-remote-snippet.conf.'
+        'Regenerated tower-qx.yaml, mihomo/openclash-ruleset.conf, mihomo/openclash-stability.conf, '
+        'shadowrocket/stability.sgmodule, qx/rules/*.list, and qx/filter-remote-snippet.conf.'
     )
 
 

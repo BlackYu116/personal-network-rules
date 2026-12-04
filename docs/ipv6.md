@@ -38,7 +38,7 @@
 按顺序执行（每步可独立回退）：
 
 1. **锁 v4（先做，与客户端无关）**
-   - DMIT 节点：Xray 出站 freedom 的 `domainStrategy` 设为 `UseIPv4`，节点远端解析永远选 v4。这是 VPS 变更，单独操作、单独验证。
+   - 自有 VPS 节点：Xray 出站 freedom 的 `domainStrategy` 设为 `UseIPv4`，节点远端解析永远选 v4。这是 VPS 变更，单独操作、单独验证。
    - 机场节点：多数出口仅 v4，无需处理；不放心可用 [exit-check](node-quality.md) 逐个确认出口是否出现 v6。
 2. **客户端拿到 v6 地址**：若摸底发现客户端已有 v6（.1 在发 RA），跳过本步。否则在 .22 的 网络→接口→LAN 开启 RA（服务器模式）和 DHCPv6。注意只保留一个 RA 源，避免 .1 与 .22 同时宣告导致客户端网关漂移。
 3. **OpenClash 开 v6**（插件设置）：「IPv6 代理」开启、「IPv6 DNS 解析」开启；关闭 Dnsmasq 的 AAAA 过滤。重启插件生效（短暂断网，选方便时间）。
@@ -48,7 +48,7 @@
    - 银行/AI 出口 IP 与启用前一致（exit-check 或 ipinfo.io）。
 5. **回退**：恢复 Dnsmasq AAAA 过滤、关「IPv6 代理/解析」、重启插件，即回到当前状态。Xray 的 UseIPv4 可保留（它只影响出口选择，不影响是否使用 v6 直连）。
 
-注意：QX 手机蜂窝/自设 DNS 场景与路由器相互独立，需单独用同样方法检查。fake-ip-filter 若为 rule/whitelist 语义，先按 [dns.md](dns.md) 转换，不能直接拼接。
+注意：QX 手机蜂窝/自设 DNS 场景与路由器相互独立，需单独用同样方法检查。fake-ip-filter 若为 rule/whitelist 语义，先按 [setup-guide.md](setup-guide.md) 转换，不能直接拼接。
 
 ## 不做什么
 

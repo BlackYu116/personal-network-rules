@@ -372,6 +372,7 @@ for scan_path in (
     + list((ROOT / 'dns').glob('*.yaml'))
     + list((ROOT / 'mihomo').glob('*'))
     + list((ROOT / 'qx' / 'rules').glob('*.list'))
+    + list((ROOT / 'shadowrocket').glob('*'))
     + [ROOT / 'qx' / 'filter-remote-snippet.conf', ROOT / 'qx' / 'dns-snippet.conf', ROOT / 'README.md']
 ):
     if scan_path.is_file():
@@ -379,18 +380,34 @@ for scan_path in (
         for marker in FORBIDDEN_MARKERS:
             assert marker not in txt, f'Forbidden marker {marker} in {scan_path.name}'
 
+DOC_FORBIDDEN_MARKERS = ['vless://', 'ss://', 'token2=', 'PRIVATE KEY', 'password:', 'uuid:', 'private-key:', 'DMIT', 'AmyTelecom']
+for doc_path in sorted((ROOT / 'docs').glob('*.md')):
+    txt = doc_path.read_text()
+    for marker in DOC_FORBIDDEN_MARKERS:
+        assert marker not in txt, f'Forbidden marker {marker} in {doc_path.name}'
+
+# Ensure all local markdown links in README.md and docs/*.md resolve.
+for md in [ROOT / 'README.md'] + sorted((ROOT / 'docs').glob('*.md')):
+    txt = md.read_text()
+    for m in re.finditer(r'\[[^\]]+\]\(([^)#]+)(?:#[^)]+)?\)', txt):
+        target = m.group(1)
+        if target.startswith(('http://', 'https://', 'mailto:')):
+            continue
+        resolved = (md.parent / target).resolve()
+        assert resolved.exists(), f'Broken markdown link in {md.relative_to(ROOT)}: {target}'
+
 # Derived artifacts must stay synchronized.
 derived_full_rules = [r for r in c['rules'] if not r.startswith('MATCH,')]
-overwrite = load_yaml_unique((ROOT / 'mihomo' / 'openclash-ruleset-overwrite.ini').read_text().split('[YAML]', 1)[1], 'openclash-ruleset-overwrite.ini')
-assert overwrite['rule-providers'] == c['rule-providers'], 'OpenClash ruleset overwrite out of sync with tower.yaml'
-assert overwrite['+rules'] == derived_full_rules, 'OpenClash overwrite rules out of sync with tower.yaml'
+overwrite = load_yaml_unique((ROOT / 'mihomo' / 'openclash-ruleset.conf').read_text().split('[YAML]', 1)[1], 'openclash-ruleset.conf')
+assert overwrite['rule-providers'] == c['rule-providers'], 'openclash-ruleset.conf out of sync with tower.yaml'
+assert overwrite['+rules'] == derived_full_rules, 'openclash-ruleset.conf +rules out of sync with tower.yaml'
 
-stability = load_yaml_unique((ROOT / 'mihomo' / 'openclash-stability-overwrite.ini').read_text().split('[YAML]', 1)[1], 'openclash-stability-overwrite.ini')
+stability = load_yaml_unique((ROOT / 'mihomo' / 'openclash-stability.conf').read_text().split('[YAML]', 1)[1], 'openclash-stability.conf')
 dns_override = load_yaml_unique((ROOT / 'dns' / 'mihomo.yaml').read_text(), 'dns/mihomo.yaml')
 extra = load_yaml_unique((ROOT / 'mihomo/tello-udp.yaml').read_text(), 'mihomo/tello-udp.yaml')['prepend-rules']
-assert stability['dns']['+fake-ip-filter'] == dns_override['dns']['fake-ip-filter'], 'openclash-stability-overwrite.ini +fake-ip-filter out of sync'
-assert {k: v for k, v in stability['dns'].items() if k != '+fake-ip-filter'} == {k: v for k, v in dns_override['dns'].items() if k != 'fake-ip-filter'}, 'openclash-stability-overwrite.ini dns out of sync'
-assert stability['+rules'] == extra, 'openclash-stability-overwrite.ini +rules out of sync with mihomo/tello-udp.yaml'
+assert '+fake-ip-filter' not in stability['dns'], 'openclash-stability.conf must use standard fake-ip-filter'
+assert stability['dns'] == dns_override['dns'], 'openclash-stability.conf dns out of sync with dns/mihomo.yaml'
+assert stability['+rules'] == extra, 'openclash-stability.conf +rules out of sync with mihomo/tello-udp.yaml'
 assert not any('private' in r for r in stability['+rules']), 'Stability module must not prepend private rules before Tailscale'
 assert stability['tcp-concurrent'] is True and stability['unified-delay'] is True and stability['sniffer']['enable'] is True
 
@@ -401,9 +418,14 @@ assert '+.push.apple.com' in dns_override['dns']['fake-ip-filter']
 assert dns_override['dns']['respect-rules'] is True
 # Static/Tailscale exports have no rule-providers; DNS policy must never rely on rule-set:.
 assert not any(k.startswith('rule-set:') for k in dns_override['dns']['nameserver-policy']), 'nameserver-policy must not require rule-providers'
-assert 'geosite:private' in dns_override['dns']['nameserver-policy']
 assert dns_override['dns']['nameserver-policy']['geosite:private'] == ['system']
-assert 'geosite:cn,apple-cn' in dns_override['dns']['nameserver-policy']
+for explicit_key in ['+.baidu.com', '+.cdn-apple.com', '+.aaplimg.com', '+.cn', '+.pub.3gppnetwork.org']:
+    assert explicit_key in dns_override['dns']['nameserver-policy'], f'Missing explicit DNS fallback {explicit_key}'
+
+sr_mod = (ROOT / 'shadowrocket' / 'stability.sgmodule').read_text()
+for req in ['#!name=', 'ipv6 = false', 'skip-proxy = %APPEND%', 'always-real-ip = %APPEND%', 'captive.apple.com', '*.pub.3gppnetwork.org']:
+    assert req in sr_mod, f'Missing {req} in shadowrocket/stability.sgmodule'
+assert '+.' not in sr_mod, 'Shadowrocket module must convert +. patterns to *.'
 
 # Verify pre-compiled QX native lists and snippet.
 qx_rules_dir = ROOT / 'qx' / 'rules'

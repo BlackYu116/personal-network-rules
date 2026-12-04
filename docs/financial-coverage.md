@@ -57,7 +57,7 @@ Mercury、Brex、Ramp是金融科技服务，本规则组将其作为美国资�
 
 ## 新加坡与既有功能
 
-HSBC Singapore、DBS/POSB、OCBC、UOB、Starryblu保留原有覆盖。`velocity.ocbc.com`是跨地区共享企业入口，优先于宽泛的 `ocbc.com` 新加坡规则。香港 `hk.dbs.com` 也先于共享 `dbs.com`。[上一轮公开证据](bank-regions.md)
+HSBC Singapore、DBS/POSB、OCBC、UOB、Starryblu保留原有覆盖。`velocity.ocbc.com`是跨地区共享企业入口，优先于宽泛的 `ocbc.com` 新加坡规则。香港 `hk.dbs.com` 也先于共享 `dbs.com`。相关历史取证保留于 `docs/evidence/`。
 
 银行和券商规则优先于广告和中国IP分类；明确直连例外仍优先。Tailscale私有节点继续由塔台维护，专用前置规则及OpenClash网络接管要求见[tailscale.md](tailscale.md)。本次不改变路由器设置。
 
