@@ -258,6 +258,7 @@ cases = {h: 'DIRECT' for h in [
     'captive.apple.com', 'connectivitycheck.gstatic.com', 'www.msftconnecttest.com', 'detectportal.firefox.com',
     'fc00::1', 'router.lan', 'localhost', 'api.deepseek.com', 'www.bilibili.com',
     'www.baidu.com', 'www.taobao.com', 'www.jd.com', 'www.xiaohongshu.com', 'service.gov.cn',
+    'zhihu.com', '36kr.com', 'www.caixin.com', 'uuyc.163.com', 'uu.163.com',
 ]}
 cases.update({h: APPLE for h in [
     'mensura.cdn-apple.com', 'appldnld.g.aaplimg.com', 'a1.mzstatic.com', 'swscan.apple.com',
@@ -417,18 +418,25 @@ assert not any('private' in r for r in stability['+rules']), 'Stability module m
 assert stability['tcp-concurrent'] is True and stability['unified-delay'] is True and stability['sniffer']['enable'] is True
 
 assert len(extra) == 2 and all(x.startswith('AND,') and x.endswith(',DIRECT') for x in extra)
+assert dns_override['dns']['ipv6'] is False
 assert '+.pub.3gppnetwork.org' in dns_override['dns']['fake-ip-filter']
+assert '+.uuyc.163.com' in dns_override['dns']['fake-ip-filter']
+assert '+.uu.163.com' in dns_override['dns']['fake-ip-filter']
 assert 'captive.apple.com' in dns_override['dns']['fake-ip-filter']
 assert '+.push.apple.com' in dns_override['dns']['fake-ip-filter']
 assert dns_override['dns']['respect-rules'] is True
-# Static/Tailscale exports have no rule-providers; DNS policy must never rely on rule-set:.
+# Never use 'system' (OpenWrt 127.0.0.1 dnsmasq loop) or DoH in direct-nameserver.
+assert 'system' not in dns_override['dns']['direct-nameserver'], 'direct-nameserver must avoid system loop on OpenWrt'
+assert not any(str(s).startswith('https://') for s in dns_override['dns']['direct-nameserver']), 'direct-nameserver must use stateless UDP IPs'
+assert '223.5.5.5' in dns_override['dns']['direct-nameserver'] and '119.29.29.29' in dns_override['dns']['direct-nameserver']
+# Static/Tailscale exports have no rule-providers; DNS policy must never rely on rule-set: or system loop.
 assert not any(k.startswith('rule-set:') for k in dns_override['dns']['nameserver-policy']), 'nameserver-policy must not require rule-providers'
-assert dns_override['dns']['nameserver-policy']['geosite:private'] == ['system']
-for explicit_key in ['+.baidu.com', '+.cdn-apple.com', '+.aaplimg.com', '+.cn', '+.pub.3gppnetwork.org']:
+assert not any('system' in v for v in dns_override['dns']['nameserver-policy'].values()), 'nameserver-policy must avoid OpenWrt system DNS loop'
+for explicit_key in ['+.baidu.com', '+.zhihu.com', '+.36kr.com', '+.caixin.com', '+.cdn-apple.com', '+.aaplimg.com', '+.cn', '+.pub.3gppnetwork.org']:
     assert explicit_key in dns_override['dns']['nameserver-policy'], f'Missing explicit DNS fallback {explicit_key}'
 
 sr_mod = (ROOT / 'shadowrocket' / 'stability.sgmodule').read_text()
-for req in ['#!name=', 'ipv6 = false', 'skip-proxy = %APPEND%', 'always-real-ip = %APPEND%', 'captive.apple.com', '*.pub.3gppnetwork.org']:
+for req in ['#!name=', 'ipv6 = false', 'skip-proxy = %APPEND%', 'always-real-ip = %APPEND%', 'captive.apple.com', '*.pub.3gppnetwork.org', '*.uuyc.163.com', '*.uu.163.com']:
     assert req in sr_mod, f'Missing {req} in shadowrocket/stability.sgmodule'
 assert '+.' not in sr_mod, 'Shadowrocket module must convert +. patterns to *.'
 
@@ -545,6 +553,8 @@ def assert_valid_qx_exclusion_list(excl_str, source_label):
         '*.pub.3gppnetwork.org',
         '*.wifi.t-mobile.com',
         '*.push.apple.com',
+        '*.uuyc.163.com',
+        '*.uu.163.com',
     ]:
         assert req in entries, f'Missing {req} in {source_label}'
     for item in entries:

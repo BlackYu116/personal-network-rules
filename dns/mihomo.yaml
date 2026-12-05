@@ -1,12 +1,12 @@
 # 可选 Mihomo DNS 覆写片段：合并到已导出的配置，不能作为完整订阅。
 # Tower 当前不会无损保留这些字段。未自动安装到任何客户端。
-# 注意：nameserver-policy 不使用 rule-set: 引用，并包含显式国内/Apple CDN 后缀兜底，
-# 因此无论路由器是否下载 GeoSite.dat、或是否使用塔台纯静态导出（含 Tailscale），都能稳态运行！
-# 全球旅居联动：🌍 海外默认 在国内选港/日/新高速节点；出国（如日本）一键切 DIRECT 后，
-# nameserver 中的 #🌍 海外默认 自动变成直连就近 Anycast DNS；若海外长住希望 Apple CDN 也本地解析，
-# 可临时注释 nameserver-policy 里的 Apple CDN 行。
+# 注意：
+#   1. OpenWrt/OpenClash 旁路由下禁止把 system（指向本机 127.0.0.1 dnsmasq）放进 direct-nameserver 或 nameserver-policy，否则触发本地解析自回环。
+#   2. direct-nameserver、proxy-server-nameserver 与国内 nameserver-policy 均采用无状态双备份纯 UDP 国内 DNS（223.5.5.5 + 119.29.29.29），避免 DoH HTTP/2 挂起导致直连站点 5s 超时断连。
+#   3. 全球旅居联动：🌍 海外默认 在国内选港/日/新高速节点；出国（如日本）一键切 DIRECT 后，nameserver 中的 #🌍 海外默认 自动变成直连就近 Anycast DNS。
 dns:
   enable: true
+  ipv6: false
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
   respect-rules: true
@@ -16,81 +16,112 @@ dns:
     - 119.29.29.29
     - 1.1.1.1
   proxy-server-nameserver:
-    - https://223.5.5.5/dns-query#DIRECT
-    - https://1.1.1.1/dns-query#DIRECT
+    - 223.5.5.5
+    - 119.29.29.29
+    - 1.1.1.1
   nameserver:
     - https://1.1.1.1/dns-query#🌍 海外默认
     - https://8.8.8.8/dns-query#🌍 海外默认
   fallback: [] # 清除塔台生成的旧fallback，避免继续使用它
   direct-nameserver-follow-policy: false
   direct-nameserver:
-    - https://223.5.5.5/dns-query#DIRECT
-    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    - 223.6.6.6
   nameserver-policy:
-    "geosite:private":
-      - system
-    "*.lan":
-      - system
-    "+.local":
-      - system
-    "+.home.arpa":
-      - system
     "captive.apple.com":
-      - system
+      - 223.5.5.5
+      - 119.29.29.29
     "connectivitycheck.gstatic.com":
-      - system
+      - 223.5.5.5
+      - 119.29.29.29
     "connectivitycheck.android.com":
-      - system
+      - 223.5.5.5
+      - 119.29.29.29
     "www.msftconnecttest.com":
-      - system
+      - 223.5.5.5
+      - 119.29.29.29
     "www.msftncsi.com":
-      - system
+      - 223.5.5.5
+      - 119.29.29.29
     "detectportal.firefox.com":
-      - system
+      - 223.5.5.5
+      - 119.29.29.29
     "geosite:cn,apple-cn":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.cn":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.baidu.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
+    "+.zhihu.com":
+      - 223.5.5.5
+      - 119.29.29.29
+    "+.36kr.com":
+      - 223.5.5.5
+      - 119.29.29.29
+    "+.caixin.com":
+      - 223.5.5.5
+      - 119.29.29.29
     "+.cdn-apple.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.aaplimg.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.mzstatic.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.apple.com.cn":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.icloud.com.cn":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.qq.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.taobao.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.tmall.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.alipay.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.bilibili.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.jd.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.douyin.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.xiaohongshu.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.meituan.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.163.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.deepseek.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.tello.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.pub.3gppnetwork.org":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
     "+.wifi.t-mobile.com":
-      - https://223.5.5.5/dns-query#DIRECT
+      - 223.5.5.5
+      - 119.29.29.29
   fake-ip-filter-mode: blacklist
   fake-ip-filter:
     - '*.lan'
@@ -116,3 +147,5 @@ dns:
     - '+.stun.*.*'
     - '+.pub.3gppnetwork.org'
     - '+.wifi.t-mobile.com'
+    - '+.uuyc.163.com'
+    - '+.uu.163.com'
