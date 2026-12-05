@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 from gen_financial_rules import POLICIES, catalog, outputs
-from gen_overwrites import CN_LIGHT_URL, KOP_XIAO_PARSER_URL, QX_LOCAL_PRIVATE_CIDRS, REPO_RAW, build_tower_qx
+from gen_overwrites import CN_LIGHT_URL, JSDELIVR_RAW, KOP_XIAO_PARSER_URL, QX_LOCAL_PRIVATE_CIDRS, REPO_RAW, build_tower_qx
 
 ROOT = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser()
@@ -378,6 +378,7 @@ for scan_path in (
         ROOT / 'qx' / 'filter-remote-snippet.conf',
         ROOT / 'qx' / 'dns-snippet.conf',
         ROOT / 'qx' / 'profile.conf',
+        ROOT / 'qx' / 'profile-cn.conf',
         ROOT / 'README.md',
     ]
 ):
@@ -387,13 +388,15 @@ for scan_path in (
             assert marker not in txt, f'Forbidden marker {marker} in {scan_path.name}'
 
 DOC_FORBIDDEN_MARKERS = ['vless://', 'ss://', 'token2=', 'PRIVATE KEY', 'password:', 'uuid:', 'private-key:', 'DMIT', 'AmyTelecom']
-for doc_path in sorted((ROOT / 'docs').glob('*.md')):
+doc_scan_targets = [ROOT / 'AGENTS.md', ROOT / 'CLAUDE.md', ROOT / 'CHANGELOG.md'] + sorted((ROOT / 'docs').glob('*.md'))
+for doc_path in doc_scan_targets:
     txt = doc_path.read_text()
     for marker in DOC_FORBIDDEN_MARKERS:
         assert marker not in txt, f'Forbidden marker {marker} in {doc_path.name}'
 
-# Ensure all local markdown links in README.md and docs/*.md resolve.
-for md in [ROOT / 'README.md'] + sorted((ROOT / 'docs').glob('*.md')):
+# Ensure all local markdown links in root & docs markdown files resolve.
+link_scan_targets = [ROOT / 'README.md', ROOT / 'AGENTS.md', ROOT / 'CLAUDE.md', ROOT / 'CHANGELOG.md'] + sorted((ROOT / 'docs').glob('*.md'))
+for md in link_scan_targets:
     txt = md.read_text()
     for m in re.finditer(r'\[[^\]]+\]\(([^)#]+)(?:#[^)]+)?\)', txt):
         target = m.group(1)
@@ -721,6 +724,15 @@ assert any(
     l.startswith(f'event-interaction {REPO_RAW}qx/exit-check.js') and 'enabled=true' in l
     for l in qx_sections['task_local']
 ), 'Missing enabled=true exit-check.js in qx/profile.conf [task_local]'
+
+# Verify qx/profile-cn.conf stays 1:1 synchronized with qx/profile.conf (only mirror host differs).
+qx_cn_path = ROOT / 'qx' / 'profile-cn.conf'
+assert qx_cn_path.exists(), 'Missing qx/profile-cn.conf'
+profile_body = qx_profile_path.read_text().splitlines()[1:]
+profile_cn_body = qx_cn_path.read_text().splitlines()[1:]
+assert [l.replace(JSDELIVR_RAW, REPO_RAW) for l in profile_cn_body] == profile_body, (
+    'qx/profile-cn.conf out of sync with qx/profile.conf'
+)
 
 assert 'microsoft' not in c['rule-providers'] and 'personal-apple-news' not in c['rule-providers']
 

@@ -1,20 +1,23 @@
 # Personal Network Rules
 
-**只维护业务分流，不绑定机场、VPS、节点名称或国家标签。** 节点凭据只在塔台（Tower）管理，仓库通过单一事实源自动派生各端配置并全部提供可直连的 GitHub Raw URL。
+**只维护业务分流，不绑定机场、VPS、节点名称或国家标签。** 节点凭据仅在客户端/塔台（Tower）管理；仓库本身完整包含源码、派生产物、实机踩坑规范（[AGENTS.md](AGENTS.md)）与自动化测试，任何新 Agent 云端拉取即可无缝接手。
 
-## 全客户端 GitHub Raw 链接总控台
+## 全客户端链接总控台（主链 GitHub + 中国大陆 CDN 直连镜像）
 
-| 用途 / 客户端 | 类型 | 直接可用的 GitHub Raw URL |
+> 中国大陆无代理环境下建议优先使用 **jsDelivr（Fastly CDN）镜像**；若需锁定某个稳定历史版本秒级回滚，只需把 URL 中的 `@main` 改为对应标签（如 `@v2026.12.05`，见 [CHANGELOG.md](CHANGELOG.md)）。
+
+| 用途 / 客户端 | GitHub Raw 主链接 | 中国大陆直连镜像（`fastly.jsdelivr.net`） |
 |---|---|---|
-| **Quantumult X 一键完整配置（推荐）** | 下载即用完整配置（KOP-XIAO 全协议解析 + 3 条自托管规则） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf` |
-| **塔台导入：Clash / Mihomo 满血版** | 规则方案（ClashMac / OpenClash） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower.yaml` |
-| **塔台导入：iOS 轻稳版** | 规则方案（Shadowrocket / 塔台直导 QX） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower-qx.yaml` |
-| **OpenClash 稳态调优模块（推荐）** | `.conf` 覆写上传（兼容 Tailscale） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-stability.conf` |
-| **OpenClash 规则集自动更新模块** | `.conf` 覆写上传（非 Tailscale） | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-ruleset.conf` |
-| **ClashMac 高级 DNS / Tello UDP** | Mihomo YAML 覆写片段 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/dns/mihomo.yaml`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/tello-udp.yaml` |
-| **Quantumult X 分拆片段（仅高级自定义）** | 单独复用 `[filter_remote]` / `[dns]` 时备用 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/filter-remote-snippet.conf`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/dns-snippet.conf` |
-| **Quantumult X 体检 & 极简解析器备选** | 体检脚本已内置 `profile.conf`；极简解析器仅供纯自用备用 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/exit-check.js`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/resource-parser.js` |
-| **Shadowrocket 稳态模块** | `.sgmodule` URL 直接安装 | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/shadowrocket/stability.sgmodule` |
+| **Quantumult X 一键完整配置（海外/通用）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf` | — |
+| **Quantumult X 一键完整配置（中国大陆直连版，推荐）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile-cn.conf` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/profile-cn.conf` |
+| **OpenClash 稳态调优模块（推荐，兼容 Tailscale）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-stability.conf` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/openclash-stability.conf` |
+| **OpenClash 规则集自动更新模块（非 Tailscale）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-ruleset.conf` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/openclash-ruleset.conf` |
+| **塔台导入：Clash / Mihomo 满血版** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower.yaml` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/tower.yaml` |
+| **塔台导入：iOS 轻稳版（Shadowrocket / 塔台直导 QX）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower-qx.yaml` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/tower-qx.yaml` |
+| **Shadowrocket 稳态模块** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/shadowrocket/stability.sgmodule` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/shadowrocket/stability.sgmodule` |
+| **ClashMac 高级 DNS / Tello UDP** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/dns/mihomo.yaml`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/tello-udp.yaml` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/dns/mihomo.yaml`<br>`https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/tello-udp.yaml` |
+| **Quantumult X 分拆片段（仅高级自定义）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/filter-remote-snippet.conf`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/dns-snippet.conf` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/filter-remote-snippet.conf`<br>`https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/dns-snippet.conf` |
+| **Quantumult X 体检 & 极简解析器备选** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/exit-check.js`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/resource-parser.js` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/exit-check.js`<br>`https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/resource-parser.js` |
 
 详细分步配置见 [各客户端安装与使用手册](docs/setup-guide.md)。
 
@@ -58,6 +61,12 @@
 | 策略组、规则顺序、基础 DNS | [tower.yaml](tower.yaml) |
 | 高级分流 DNS 与 Fake-IP 例外 | [dns/mihomo.yaml](dns/mihomo.yaml) |
 
+## 跨 Agent 接手、回滚与异地灾备
+
+- **新 Agent 接手入口**：[AGENTS.md](AGENTS.md) / [CLAUDE.md](CLAUDE.md)（含全部源文件职责表、OpenWrt/QX 实机防坑约束与发版步骤）
+- **版本历史与快速回滚**：[CHANGELOG.md](CHANGELOG.md)（客户端把 `@main` 改为稳定标签如 `@v2026.12.05` 即可零秒回退；仓库侧用 `git revert`）
+- **自动同步与异地灾备**：[.github/workflows/sync-qx-rules.yml](.github/workflows/sync-qx-rules.yml) 每周一自动同步上游规则；[.github/workflows/mirror-gitlab.yml](.github/workflows/mirror-gitlab.yml) 支持按需配置 GitLab 异地全量镜像备份（不建议放国内审查平台）
+
 ## 文档索引
 
 - [各客户端安装与使用手册](docs/setup-guide.md)（Tower / OpenClash / ClashMac / QX / Shadowrocket / Tello）
@@ -67,16 +76,12 @@
 - [节点出口体检与优选方法](docs/node-quality.md)
 - [IPv6 路线与防泄漏评估](docs/ipv6.md)
 
-## 本地验证
+## 本地与 CI 统一验证
 
 ```sh
 python -m pip install -r requirements.txt
-python scripts/gen_financial_rules.py --check
 python scripts/gen_overwrites.py
-python scripts/validate.py
-node scripts/build_qx_parser.js --check
-node scripts/test_qx_parser.js
-node scripts/test_exit_check.js
+./scripts/verify.sh
 ```
 
 公共域名与 IP 数据统一采用单一上游 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)，不叠加多套数据库。

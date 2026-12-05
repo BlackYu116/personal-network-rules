@@ -10,6 +10,7 @@ Outputs:
   qx/filter-remote-snippet.conf         Quantumult X lightweight [filter_remote] + [filter_local]
   qx/dns-snippet.conf                   Quantumult X [general] exclusions + zero-touch travel [dns]
   qx/profile.conf                       Quantumult X 1-link ready-to-download complete profile
+  qx/profile-cn.conf                    Quantumult X 1-link profile using fastly.jsdelivr.net CN CDN mirror
 
 Run after editing tower.yaml, rules/*.yaml, dns/mihomo.yaml, or mihomo/tello-udp.yaml;
 scripts/validate.py verifies all outputs remain synchronized.
@@ -21,6 +22,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO_RAW = 'https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/'
+JSDELIVR_RAW = 'https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/'
 CN_LIGHT_URL = 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/geolocation-cn.yaml'
 KOP_XIAO_PARSER_URL = 'https://fastly.jsdelivr.net/gh/KOP-XIAO/QuantumultX@master/Scripts/resource-parser.js'
 PROVIDER_KEYS = ['type', 'behavior', 'format', 'url', 'path', 'interval', 'proxy']
@@ -418,12 +420,12 @@ def normalize_qx_policy_name(name):
     return name
 
 
-def build_qx_filter_remote_lines(qx_cfg):
+def build_qx_filter_remote_lines(qx_cfg, base_url=REPO_RAW):
     """Return 3 self-hosted native QX [filter_remote] lines and final policy."""
     lines = [
-        f'{REPO_RAW}qx/rules/routing.list, tag=核心分流, update-interval=86400, opt-parser=false, enabled=true',
-        f'{REPO_RAW}qx/rules/ads.list, tag=广告过滤, force-policy=🛑 广告过滤, update-interval=86400, opt-parser=false, enabled=true',
-        f'{REPO_RAW}qx/rules/cn-direct.list, tag=国内直连, force-policy=direct, update-interval=86400, opt-parser=false, enabled=true',
+        f'{base_url}qx/rules/routing.list, tag=核心分流, update-interval=86400, opt-parser=false, enabled=true',
+        f'{base_url}qx/rules/ads.list, tag=广告过滤, force-policy=🛑 广告过滤, update-interval=86400, opt-parser=false, enabled=true',
+        f'{base_url}qx/rules/cn-direct.list, tag=国内直连, force-policy=direct, update-interval=86400, opt-parser=false, enabled=true',
     ]
     final_policy = normalize_qx_policy_name(qx_cfg['rules'][-1].split(',', 1)[1])
     return lines, final_policy
@@ -463,9 +465,9 @@ def build_qx_filter_remote_snippet(qx_cfg):
     (ROOT / 'qx' / 'filter-remote-snippet.conf').write_text('\n'.join(qx) + '\n')
 
 
-def build_qx_profile(c, qx_cfg, dns_override):
+def build_qx_profile(c, qx_cfg, dns_override, filename='profile.conf', base_url=REPO_RAW, mirror_note=''):
     """Generate 1-URL complete Quantumult X profile from single-source repo files."""
-    remote_lines, final_policy = build_qx_filter_remote_lines(qx_cfg)
+    remote_lines, final_policy = build_qx_filter_remote_lines(qx_cfg, base_url=base_url)
     # QX forbids mixing explicit candidates with server-tag-regex= on the same line, and requires
     # referenced sub-policies to be declared earlier (topological order).
     # Layer 1: 7 pure regex node-selector groups (provider-agnostic server-tag-regex=.+).
@@ -505,9 +507,12 @@ def build_qx_profile(c, qx_cfg, dns_override):
     policy_lines = [f'static = {name}, server-tag-regex=.+' for name in regex_exit_groups]
     policy_lines.extend(f"static = {name}, {', '.join(candidates)}" for name, candidates in business_groups)
 
+    header_comment = (
+        f'# Quantumult X 一键完整配置{mirror_note}：由 scripts/gen_overwrites.py 从 tower.yaml / tower-qx.yaml / dns/mihomo.yaml 自动生成。'
+    )
     lines = [
-        '# Quantumult X 一键完整配置：由 scripts/gen_overwrites.py 从 tower.yaml / tower-qx.yaml / dns/mihomo.yaml 自动生成。',
-        '# 用法：QX「设置 -> 配置文件 -> 下载」粘贴本文件 Raw URL 并启用；加完节点后只需在「出口-*」选好对应节点即可，18 个业务组默认就绪，全程零文本编辑。',
+        header_comment,
+        '# 用法：QX「设置 -> 配置文件 -> 下载」粘贴本文件 URL 并启用；加完节点后只需在「出口-*」选好对应节点即可，18 个业务组默认就绪，全程零文本编辑。',
         '',
         '[general]',
         'server_check_url = http://www.gstatic.com/generate_204',
@@ -544,7 +549,7 @@ def build_qx_profile(c, qx_cfg, dns_override):
         '; 本地重写规则（留空）',
         '',
         '[task_local]',
-        f'event-interaction {REPO_RAW}qx/exit-check.js, tag=出口体检, img-url=text.magnifyingglass.system, enabled=true',
+        f'event-interaction {base_url}qx/exit-check.js, tag=出口体检, img-url=text.magnifyingglass.system, enabled=true',
         '',
         '[http_backend]',
         '; 本地 HTTP Backend（留空）',
@@ -553,7 +558,7 @@ def build_qx_profile(c, qx_cfg, dns_override):
         ';passphrase =',
         ';hostname =',
     ]
-    (ROOT / 'qx' / 'profile.conf').write_text('\n'.join(lines) + '\n')
+    (ROOT / 'qx' / filename).write_text('\n'.join(lines) + '\n')
 
 
 def main():
@@ -567,11 +572,19 @@ def main():
     build_qx_lists(qx_cfg)
     build_qx_dns_snippet(dns_override)
     build_qx_filter_remote_snippet(qx_cfg)
-    build_qx_profile(c, qx_cfg, dns_override)
+    build_qx_profile(c, qx_cfg, dns_override, filename='profile.conf', base_url=REPO_RAW)
+    build_qx_profile(
+        c,
+        qx_cfg,
+        dns_override,
+        filename='profile-cn.conf',
+        base_url=JSDELIVR_RAW,
+        mirror_note='（中国大陆 jsDelivr CDN 直连版）',
+    )
     print(
         'Regenerated tower-qx.yaml, mihomo/openclash-ruleset.conf, mihomo/openclash-stability.conf, '
         'shadowrocket/stability.sgmodule, qx/rules/*.list, qx/dns-snippet.conf, '
-        'qx/filter-remote-snippet.conf, and qx/profile.conf.'
+        'qx/filter-remote-snippet.conf, qx/profile.conf, and qx/profile-cn.conf.'
     )
 
 

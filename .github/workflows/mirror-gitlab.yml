@@ -1,0 +1,37 @@
+name: Mirror Repository to Secondary Cloud (Optional)
+
+# 可选跨平台异地灾备（推荐 GitLab.com，不推荐易受代理规则审核下架的国内 Gitee）：
+# 开启步骤：
+#   1. 在 GitLab 新建一个空仓库（Private 或 Public 均可），生成带 write_repository 权限的 Deploy/Project Access Token。
+#   2. 在本 GitHub 仓库 Settings -> Secrets and variables -> Actions：
+#      - Variables 新增 MIRROR_ENABLED = true
+#      - Secrets 新增 GITLAB_MIRROR_URL = https://oauth2:<TOKEN>@gitlab.com/<user>/personal-network-rules.git
+# 未开启前本工作流自动跳过、保持绿灯，不影响其他 CI。
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  mirror:
+    if: ${{ vars.MIRROR_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Push mirror to secondary remote
+        env:
+          MIRROR_URL: ${{ secrets.GITLAB_MIRROR_URL }}
+        run: |
+          if [ -z "$MIRROR_URL" ]; then
+            echo "::error::MIRROR_ENABLED is true but GITLAB_MIRROR_URL secret is empty."
+            exit 1
+          fi
+          git remote add secondary "$MIRROR_URL"
+          git push secondary 'refs/heads/main:refs/heads/main'
+          git push secondary 'refs/tags/*:refs/tags/*'
