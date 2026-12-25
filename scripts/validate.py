@@ -63,7 +63,8 @@ def check_template_structure(path):
     for marker in FORBIDDEN_MARKERS:
         assert marker not in raw, f'Credential or provider/region dependency in {path.name}: {marker}'
     c = load_yaml_unique(raw, path.name)
-    assert set(c) == {'rules', 'proxy-groups', 'rule-providers', 'profile', 'dns'}, f'{path.name} keys mismatch'
+    assert set(c) == {'ipv6', 'rules', 'proxy-groups', 'rule-providers', 'profile', 'dns'}, f'{path.name} keys mismatch'
+    assert c['ipv6'] is False, f'{path.name} must set ipv6: false'
     groups = {g['name']: g for g in c['proxy-groups']}
     assert set(groups) == EXPECTED_GROUPS and len(c['proxy-groups']) == len(EXPECTED_GROUPS), f'{path.name} group set mismatch'
     assert c['profile']['store-selected'] is True
@@ -260,6 +261,10 @@ cases = {h: 'DIRECT' for h in [
     'www.baidu.com', 'www.taobao.com', 'www.jd.com', 'www.xiaohongshu.com', 'service.gov.cn',
     'zhihu.com', '36kr.com', 'www.caixin.com', 'uuyc.163.com', 'uu.163.com', 'myip.ipip.net',
 ]}
+cases.update({h: 'REJECT' for h in [
+    'v6.ipinfo.io', 'api-ipv6.ip.sb', 'api6.ipify.org', 'v6.ident.me',
+    'ipv6.icanhazip.com', 'ipv6.ippure.com', 'ipv6.ping0.cc', '6.ipw.cn', 'ipv6.google.com',
+]})
 cases.update({h: APPLE for h in [
     'mensura.cdn-apple.com', 'appldnld.g.aaplimg.com', 'a1.mzstatic.com', 'swscan.apple.com',
 ]})
@@ -427,6 +432,8 @@ assert '+.pub.3gppnetwork.org' in dns_override['dns']['fake-ip-filter']
 assert '+.uuyc.163.com' in dns_override['dns']['fake-ip-filter']
 assert '+.uu.163.com' in dns_override['dns']['fake-ip-filter']
 assert '+.ipip.net' in dns_override['dns']['fake-ip-filter']
+assert 'v6.ipinfo.io' in dns_override['dns']['fake-ip-filter']
+assert 'ipv6.*.*' in dns_override['dns']['fake-ip-filter']
 assert 'captive.apple.com' in dns_override['dns']['fake-ip-filter']
 assert '+.push.apple.com' in dns_override['dns']['fake-ip-filter']
 assert dns_override['dns']['respect-rules'] is True
@@ -717,23 +724,24 @@ for isolated in [F, C, A, HK_SVC, US_SVC, HK, US, SG, BK, BU, BS, FT, WB, TG]:
         f'{isolated} leaked when {G} switched to direct in travel mode'
     )
 
-assert qx_sections['filter_remote'] == qx_remote, 'qx/profile.conf [filter_remote] out of sync with snippet'
+expected_qx_profile_remote = [l.replace(REPO_RAW, JSDELIVR_RAW) for l in qx_remote]
+assert qx_sections['filter_remote'] == expected_qx_profile_remote, 'qx/profile.conf [filter_remote] out of sync with snippet'
 for line in qx_sections['filter_remote']:
     fp_parts = [p.strip()[len('force-policy='):] for p in line.split(',') if p.strip().startswith('force-policy=')]
     for fp in fp_parts:
         assert fp in ('direct', 'reject') or fp in defined_policies, f'Invalid force-policy={fp!r} in qx/profile.conf'
 assert qx_sections['filter_local'] == [f'final, {G}'], 'qx/profile.conf [filter_local] must contain only final fallback'
 assert any(
-    l.startswith(f'event-interaction {REPO_RAW}qx/exit-check.js') and 'enabled=true' in l
+    l.startswith(f'event-interaction {JSDELIVR_RAW}qx/exit-check.js') and 'enabled=true' in l
     for l in qx_sections['task_local']
 ), 'Missing enabled=true exit-check.js in qx/profile.conf [task_local]'
 
-# Verify qx/profile-cn.conf stays 1:1 synchronized with qx/profile.conf (only mirror host differs).
+# Verify qx/profile-cn.conf stays 1:1 synchronized as a compatible alias of qx/profile.conf.
 qx_cn_path = ROOT / 'qx' / 'profile-cn.conf'
 assert qx_cn_path.exists(), 'Missing qx/profile-cn.conf'
 profile_body = qx_profile_path.read_text().splitlines()[1:]
 profile_cn_body = qx_cn_path.read_text().splitlines()[1:]
-assert [l.replace(JSDELIVR_RAW, REPO_RAW) for l in profile_cn_body] == profile_body, (
+assert profile_cn_body == profile_body, (
     'qx/profile-cn.conf out of sync with qx/profile.conf'
 )
 

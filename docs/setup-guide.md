@@ -8,10 +8,10 @@
 
 在塔台只维护一份机场订阅与节点列表（**不要开启自动更新订阅/代理集合，开启“优先使用规则集”**），在「规则 → 导入」分别导入：
 
-- **Clash / Mihomo 满血版（ClashMac / OpenClash）**：
-  `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower.yaml`
-- **iOS 轻稳版（Quantumult X / Shadowrocket）**：
-  `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower-qx.yaml`
+- **Clash / Mihomo 满血版（ClashMac / OpenClash，内置 `ipv6: false` 与纯 IPv6 探测拦截）**：
+  `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/tower.yaml`
+- **iOS 轻稳版（Shadowrocket / 塔台直导 QX，备用）**：
+  `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/tower-qx.yaml`
 
 两套方案均有 **18 个 `select` 策略组**（禁止自动测速切换保护账户风控）：
 - `🏦 银行-内地`、`🍎 Apple CDN` 默认 `DIRECT`。

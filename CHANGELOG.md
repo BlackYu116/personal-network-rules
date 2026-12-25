@@ -4,6 +4,11 @@
 
 ## [Unreleased] — 2026-12-25
 
+- **IPv6 探测假阳性拦截与塔台原生禁 IPv6**
+  - 新增 [rules/ipv6-probes.yaml](rules/ipv6-probes.yaml)（14 条纯 IPv6 探测域名/后缀，`REJECT`），同时在 [dns/mihomo.yaml](dns/mihomo.yaml) 的 `fake-ip-filter` 加入对应通配与精确域名，阻断 Fake-IP 与 HTTP 代理代拨 `AAAA`-only 探测站（如 `v6.ipinfo.io` 被代理节点经香港 IPv6 返回）。
+  - 在 [tower.yaml](tower.yaml) 与派生 [tower-qx.yaml](tower-qx.yaml) 顶层原生写入 `ipv6: false`，确保塔台导出配置默认关闭 IPv6（不再依赖覆写模块补丁）。
+- **核心链接精简至 3 条（国内外直连统一）**
+  - [qx/profile.conf](qx/profile.conf) 统一切换为 `fastly.jsdelivr.net` CDN 地址，国内外无代理均直连可达；[qx/profile-cn.conf](qx/profile-cn.conf) 保留为完全一致的兼容别名。[README.md](README.md) 顶部仅保留 `qx/profile.conf`、`tower.yaml`、`mihomo/openclash-stability.conf` 3 条核心链接，其余备用链接折叠收起。
 - **OpenClash / 多端稳态加固**
   - [mihomo/openclash-stability.conf](mihomo/openclash-stability.conf) 增加顶层 `ipv6: false`，防止塔台导出的配置残留 `ipv6: true` 重新打开本地 IPv6 监听。
   - 将 `+.ipip.net` 加入 [rules/direct.yaml](rules/direct.yaml) 与 [dns/mihomo.yaml](dns/mihomo.yaml)（显式国内 UDP `nameserver-policy` + `fake-ip-filter`），并同步派生至 OpenClash、Quantumult X（[qx/profile.conf](qx/profile.conf) / [qx/profile-cn.conf](qx/profile-cn.conf)）与 Shadowrocket（[shadowrocket/stability.sgmodule](shadowrocket/stability.sgmodule)），避免 `myip.ipip.net` 命中 Fake-IP 或被境外 DNS 解析到海外节点。

@@ -122,6 +122,7 @@ def build_tower_qx(c):
         rules.append(r)
 
     qx_cfg = {
+        'ipv6': c['ipv6'],
         'rules': rules,
         'proxy-groups': c['proxy-groups'],
         'rule-providers': ordered_providers,
@@ -573,14 +574,14 @@ def main():
     build_qx_lists(qx_cfg)
     build_qx_dns_snippet(dns_override)
     build_qx_filter_remote_snippet(qx_cfg)
-    build_qx_profile(c, qx_cfg, dns_override, filename='profile.conf', base_url=REPO_RAW)
+    build_qx_profile(c, qx_cfg, dns_override, filename='profile.conf', base_url=JSDELIVR_RAW)
     build_qx_profile(
         c,
         qx_cfg,
         dns_override,
         filename='profile-cn.conf',
         base_url=JSDELIVR_RAW,
-        mirror_note='（中国大陆 jsDelivr CDN 直连版）',
+        mirror_note='（兼容别名，与 qx/profile.conf 完全一致）',
     )
     print(
         'Regenerated tower-qx.yaml, mihomo/openclash-ruleset.conf, mihomo/openclash-stability.conf, '

@@ -2,22 +2,32 @@
 
 **只维护业务分流，不绑定机场、VPS、节点名称或国家标签。** 节点凭据仅在客户端/塔台（Tower）管理；仓库本身完整包含源码、派生产物、实机踩坑规范（[AGENTS.md](AGENTS.md)）与自动化测试，任何新 Agent 云端拉取即可无缝接手。
 
-## 全客户端链接总控台（主链 GitHub + 中国大陆 CDN 直连镜像）
+## 只记这 3 条链接（国内外直连通用）
 
-> 中国大陆无代理环境下建议优先使用 **jsDelivr（Fastly CDN）镜像**；若需锁定某个稳定历史版本秒级回滚，只需把 URL 中的 `@main` 改为对应标签（如 `@v2026.12.05`，见 [CHANGELOG.md](CHANGELOG.md)）。
+> 全部走 **jsDelivr（Fastly CDN）**，国内无代理也可直连。若需锁回稳定历史版本秒级回滚，只需把 URL 中的 `@main` 改为对应标签（如 `@v2026.12.05`，见 [CHANGELOG.md](CHANGELOG.md)）。
 
-| 用途 / 客户端 | GitHub Raw 主链接 | 中国大陆直连镜像（`fastly.jsdelivr.net`） |
+| 客户端 / 用途 | 唯一链接 |
+|---|---|
+| **Quantumult X（手机一步完整配置）** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/profile.conf` |
+| **塔台（合并多机场 → 导出 OpenClash / ClashMac）** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/tower.yaml` |
+| **OpenClash 稳态模块（兼容 Tailscale）** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/openclash-stability.conf` |
+
+**为什么精简到这 3 条就够了（第一性原理）**：① `qx/profile.conf` 已内置全部规则、DNS、解析器与体检脚本，全球（含国内无代理）统一用这一条即可（旧 `qx/profile-cn.conf` 保留为同内容兼容别名，不会 404）；② `tower.yaml` 现已内置顶层 `ipv6: false` 与纯 IPv6 探测域名拦截（[rules/ipv6-probes.yaml](rules/ipv6-probes.yaml)），负责在塔台合并多机场；③ `mihomo/openclash-stability.conf` 之所以仍需单独挂载，是因为塔台导出的 Clash 配置仅写死 4 条基础 `fake-ip-filter`，不含 OpenWrt 防自回环的 `nameserver-policy` 与 Tello UDP 兜底规则。
+
+<details>
+<summary>其他备用链接（Shadowrocket / ClashMac 进阶覆写 / GitHub Raw 回源）</summary>
+
+| 用途 / 客户端 | jsDelivr CDN | GitHub Raw 回源 |
 |---|---|---|
-| **Quantumult X 一键完整配置（海外/通用）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf` | — |
-| **Quantumult X 一键完整配置（中国大陆直连版，推荐）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile-cn.conf` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/profile-cn.conf` |
-| **OpenClash 稳态调优模块（推荐，兼容 Tailscale）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-stability.conf` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/openclash-stability.conf` |
-| **OpenClash 规则集自动更新模块（非 Tailscale）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-ruleset.conf` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/openclash-ruleset.conf` |
-| **塔台导入：Clash / Mihomo 满血版** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower.yaml` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/tower.yaml` |
-| **塔台导入：iOS 轻稳版（Shadowrocket / 塔台直导 QX）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower-qx.yaml` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/tower-qx.yaml` |
-| **Shadowrocket 稳态模块** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/shadowrocket/stability.sgmodule` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/shadowrocket/stability.sgmodule` |
-| **ClashMac 高级 DNS / Tello UDP** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/dns/mihomo.yaml`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/tello-udp.yaml` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/dns/mihomo.yaml`<br>`https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/tello-udp.yaml` |
-| **Quantumult X 分拆片段（仅高级自定义）** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/filter-remote-snippet.conf`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/dns-snippet.conf` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/filter-remote-snippet.conf`<br>`https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/dns-snippet.conf` |
-| **Quantumult X 体检 & 极简解析器备选** | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/exit-check.js`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/resource-parser.js` | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/exit-check.js`<br>`https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/resource-parser.js` |
+| **塔台导入：iOS 轻稳版（Shadowrocket / 塔台直导 QX）** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/tower-qx.yaml` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower-qx.yaml` |
+| **Shadowrocket 稳态模块** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/shadowrocket/stability.sgmodule` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/shadowrocket/stability.sgmodule` |
+| **OpenClash 规则集自动更新模块（仅非 Tailscale）** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/openclash-ruleset.conf` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-ruleset.conf` |
+| **ClashMac 高级 DNS / Tello UDP** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/dns/mihomo.yaml`<br>`https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/tello-udp.yaml` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/dns/mihomo.yaml`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/tello-udp.yaml` |
+| **QX 兼容别名 / 分拆片段** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/profile-cn.conf`<br>`https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/filter-remote-snippet.conf`<br>`https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/dns-snippet.conf` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/filter-remote-snippet.conf`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/dns-snippet.conf` |
+| **QX 体检 & 极简解析器备选** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/exit-check.js`<br>`https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/resource-parser.js` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/exit-check.js`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/resource-parser.js` |
+| **核心 3 条 GitHub Raw 回源** | — | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower.yaml`<br>`https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-stability.conf` |
+
+</details>
 
 详细分步配置见 [各客户端安装与使用手册](docs/setup-guide.md)。
 

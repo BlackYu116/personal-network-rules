@@ -1,0 +1,18 @@
+# 纯 IPv6 探测专用域名（均已核实无 IPv4 A 记录，仅含 AAAA）。
+# 显式 REJECT 可同时拦截 Fake-IP 与系统代理 HTTP CONNECT 转发，防止远端节点代拨 IPv6 造成检测站假阳性。
+# 严禁放入双栈主站域名（如 test-ipv6.com、ipinfo.io、ip.sb、google.com）。
+payload:
+- v6.ipinfo.io
+- api-ipv6.ip.sb
+- api6.ipify.org
+- v6.ident.me
+- ipv6.icanhazip.com
+- ipv6.ippure.com
+- ipv6.ping0.cc
+- 6.ipw.cn
+- ipv6.google.com
+- ipv6.lookup.test-ipv6.com
+- +.v6.test-ipv6.com
+- v6.ipv6-test.com
+- v6.myip.la
+- +.ipv6-only.arpa

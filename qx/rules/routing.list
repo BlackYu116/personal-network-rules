@@ -145,6 +145,20 @@ host, detectportal.firefox.com, direct
 host-suffix, uuyc.163.com, direct
 host-suffix, uu.163.com, direct
 host-suffix, ipip.net, direct
+host, v6.ipinfo.io, reject
+host, api-ipv6.ip.sb, reject
+host, api6.ipify.org, reject
+host, v6.ident.me, reject
+host, ipv6.icanhazip.com, reject
+host, ipv6.ippure.com, reject
+host, ipv6.ping0.cc, reject
+host, 6.ipw.cn, reject
+host, ipv6.google.com, reject
+host, ipv6.lookup.test-ipv6.com, reject
+host-suffix, v6.test-ipv6.com, reject
+host, v6.ipv6-test.com, reject
+host, v6.myip.la, reject
+host-suffix, ipv6-only.arpa, reject
 host-suffix, cn.cmbwinglungbank.com, 🏦 银行-内地
 host, velocity.ocbc.com, 🏦 金融
 host-suffix, hsbc.com.hk, 🏦 银行-香港

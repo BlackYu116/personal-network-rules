@@ -3,9 +3,11 @@
 #   1. 严格 Non-IP 置顶、IP/GEOIP 置底（private-ip 移至域名规则之后，避免提前触发本地 DNS 解析）。
 #   2. 以 MetaCubeX geolocation-cn (~5,574 条) + cn-light-extra + 原生 GEOIP,CN,DIRECT 替代 11 万条 cn.yaml，将常驻内存压回 15-20MB。
 #   3. 搭配 qx/profile.conf（一步直连完整配置）或 shadowrocket/stability.sgmodule 可获得最佳稳定性。
+ipv6: false
 rules:
 - RULE-SET,private,DIRECT
 - RULE-SET,personal-direct,DIRECT
+- RULE-SET,ipv6-probes,REJECT
 - RULE-SET,bank-cn-priority,🏦 银行-内地
 - RULE-SET,finance-priority,🏦 金融
 - RULE-SET,bank-hk,🏦 银行-香港
@@ -209,6 +211,14 @@ rule-providers:
     format: yaml
     url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/direct.yaml
     path: ./rule-cache/personal-direct.yaml
+    interval: 86400
+    proxy: 🌍 海外默认
+  ipv6-probes:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/rules/ipv6-probes.yaml
+    path: ./rule-cache/ipv6-probes.yaml
     interval: 86400
     proxy: 🌍 海外默认
   personal-hk:
