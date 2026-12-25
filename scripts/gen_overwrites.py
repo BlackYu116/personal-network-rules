@@ -161,6 +161,7 @@ def build_openclash_ruleset_overwrite(c):
 def build_openclash_stability_overwrite(dns_override, tello_udp):
     """Generate Tailscale-safe OpenClash stability overwrite (.conf) from dns/mihomo.yaml and mihomo/tello-udp.yaml."""
     stability_yaml = {
+        'ipv6': False,
         'tcp-concurrent': True,
         'unified-delay': True,
         'find-process-mode': 'off',

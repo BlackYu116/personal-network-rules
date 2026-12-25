@@ -2,6 +2,12 @@
 
 重大稳定节点均使用不可变 Git 标签（`vYYYY.MM.DD`）标记；任意客户端直接把 URL 中的 `@main` / `main` 改为对应标签名（例如 `@v2026.12.05`）即可瞬间锁回该版本。
 
+## [Unreleased] — 2026-12-25
+
+- **OpenClash / 多端稳态加固**
+  - [mihomo/openclash-stability.conf](mihomo/openclash-stability.conf) 增加顶层 `ipv6: false`，防止塔台导出的配置残留 `ipv6: true` 重新打开本地 IPv6 监听。
+  - 将 `+.ipip.net` 加入 [rules/direct.yaml](rules/direct.yaml) 与 [dns/mihomo.yaml](dns/mihomo.yaml)（显式国内 UDP `nameserver-policy` + `fake-ip-filter`），并同步派生至 OpenClash、Quantumult X（[qx/profile.conf](qx/profile.conf) / [qx/profile-cn.conf](qx/profile-cn.conf)）与 Shadowrocket（[shadowrocket/stability.sgmodule](shadowrocket/stability.sgmodule)），避免 `myip.ipip.net` 命中 Fake-IP 或被境外 DNS 解析到海外节点。
+
 ## [v2026.12.05] — 2026-12-05（首个云端无缝接手与多端稳态基线）
 
 - **OpenClash / Mihomo 稳态与 5s 超时根治**
