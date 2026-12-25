@@ -620,6 +620,24 @@ services:
   - app.ramp.com
   - support.ramp.com
   - ramp.com
+- name: Stripe Merchant Dashboard & Connect
+  policy: bank-us
+  suffixes: []
+  exact:
+  - dashboard.stripe.com
+  - edge-dashboard.stripe.com
+  - connect.stripe.com
+  - edge-connect.stripe.com
+  - access.stripe.com
+  - auth.stripe.com
+  - workbench.stripe.com
+  - edge-workbench.stripe.com
+  - support.stripe.com
+  - support-conversations.stripe.com
+  sources:
+  - https://dashboard.stripe.com/login
+  notes: 按用户偏好仅将商户管理后台、登录鉴权、Connect 与 Workbench 锁定至固定出口，刻意排除 js.stripe.com、checkout.stripe.com、billing.stripe.com、api.stripe.com，避免浏览第三方网站结账组件时绕行金融出口。
+  test_hosts: []
 - name: Citi shared/global
   policy: finance
   suffixes:

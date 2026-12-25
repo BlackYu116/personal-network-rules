@@ -1,0 +1,443 @@
+# ClashMac（macOS）全球旅居自适应 DNS / Sniffer 合并片段：
+# 由 scripts/gen_overwrites.py 从 dns/mihomo.yaml 与 rules/ipv6-probes.yaml 生成，不要手改。
+#
+# 与软路由 mihomo/openclash-stability.conf 的关键差异：
+#   - macOS 不存在 OpenWrt dnsmasq 127.0.0.1 自回环，direct-nameserver 使用 system 读取物理网卡 DHCP DNS；
+#   - 出国将 🌍 海外默认 切为 DIRECT 后，当地与海外直连域名直接走当地酒店/运营商 DNS，不会跨墙反向发往 223.5.5.5 触发 UDP 53 抢答污染；
+#   - 6 个 Captive Portal 探针强制走 system，未认证酒店/机场 Wi-Fi 秒弹登录页；
+#   - 在家连已启用 OpenClash Fake-IP 的旁路由时，请勿同时打开 ClashMac TUN（避免 system DNS 读到上层 198.18.x.x Fake-IP）。
+
+ipv6: false
+tcp-concurrent: true
+unified-delay: true
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: true
+  override-destination: false
+  sniff:
+    HTTP:
+      ports:
+      - 80
+      - 8080-8880
+      override-destination: true
+    TLS:
+      ports:
+      - 443
+      - 8443
+    QUIC:
+      ports:
+      - 443
+      - 8443
+  skip-domain:
+  - Mijia Cloud
+  - +.push.apple.com
+  - +.io.mi.com
+  - +.mijia.tech
+  - +.xiaomi.net
+  - +.ijai.com
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  respect-rules: true
+  cache-algorithm: arc
+  default-nameserver:
+  - system
+  - 223.5.5.5
+  - 1.1.1.1
+  proxy-server-nameserver:
+  - system
+  - 223.5.5.5
+  - 119.29.29.29
+  nameserver:
+  - https://1.1.1.1/dns-query#🌍 海外默认
+  - https://8.8.8.8/dns-query#🌍 海外默认
+  fallback: []
+  direct-nameserver-follow-policy: true
+  direct-nameserver:
+  - system
+  nameserver-policy:
+    "captive.apple.com":
+    - system
+    "connectivitycheck.gstatic.com":
+    - system
+    "connectivitycheck.android.com":
+    - system
+    "www.msftconnecttest.com":
+    - system
+    "www.msftncsi.com":
+    - system
+    "detectportal.firefox.com":
+    - system
+    "geosite:cn,apple-cn":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.cn":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.baidu.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.zhihu.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.36kr.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.caixin.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.cdn-apple.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.aaplimg.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.mzstatic.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.apple.com.cn":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.icloud.com.cn":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.qq.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.taobao.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.tmall.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.alipay.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.bilibili.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.jd.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.douyin.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.xiaohongshu.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.meituan.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.163.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.deepseek.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.tello.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.pub.3gppnetwork.org":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.wifi.t-mobile.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.ipip.net":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.pingpongx.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.alicdn.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.tbcache.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.goofish.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.idlefish.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.xianyu.mobi":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.mmstat.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.alibabadns.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.douyinvod.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.douyincdn.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.douyinliving.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.douyinpic.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.zjcdn.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.byteimg.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.bytednsdoc.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.bytegoofy.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.byteeffecttos.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.ibytedtos.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.snssdk.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.amemv.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.zijieapi.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.iesdouyin.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.pstatp.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.toutiaoimg.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.bdurl.net":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.volccdn.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.bsgslb.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.xhscdn.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.xhscdn.net":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.xhslink.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.rednote.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.mi.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.xiaomi.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.xiaomi.net":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.mi-img.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.mijia.tech":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.ijai.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.yeelight.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.meituan.net":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.dianping.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.dpfile.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.sankuai.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.360buyimg.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.360buy.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.jd.hk":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.jcloudcs.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.jdbstatic.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.126.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.126.net":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.127.net":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.yeah.net":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.netease.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+    "+.163yun.com":
+    - system
+    - 223.5.5.5
+    - 119.29.29.29
+  fake-ip-filter-mode: blacklist
+  fake-ip-filter:
+  - '*.lan'
+  - +.local
+  - '*.localdomain'
+  - '*.localhost'
+  - +.home.arpa
+  - +.msftconnecttest.com
+  - +.msftncsi.com
+  - captive.apple.com
+  - connectivitycheck.gstatic.com
+  - connectivitycheck.android.com
+  - detectportal.firefox.com
+  - localhost.ptlogin2.qq.com
+  - +.push.apple.com
+  - +.time.apple.com
+  - +.time.android.com
+  - +.time.windows.com
+  - +.time.cloudflare.com
+  - +.ntp.org
+  - +.pool.ntp.org
+  - stun.*
+  - +.stun.*.*
+  - +.pub.3gppnetwork.org
+  - +.wifi.t-mobile.com
+  - +.uuyc.163.com
+  - +.uu.163.com
+  - +.ipip.net
+  - +.io.mi.com
+  - +.mijia.tech
+  - +.xiaomi.net
+  - +.ijai.com
+  - ipv6.*.*
+  - v6.*.*
+  - api-ipv6.*.*
+  - api6.*.*
+  - +.test-ipv6.com
+  - +.ipv6-test.com
+  - +.ipv6-test.ch
+  - +.ipv6.microsoft.com
+  - 6.ipw.cn
+  - v6.ipinfo.io
+  - api-ipv6.ip.sb
+  - api6.ipify.org
+  - v6.ident.me
+  - ipv6.icanhazip.com
+  - ipv6.ippure.com
+  - ipv6.ping0.cc
+  - ipv6.google.com
+  - ipv6.lookup.test-ipv6.com
+  - +.v6.test-ipv6.com
+  - v6.ipv6-test.com
+  - v6.myip.la
+  - +.ipv6-only.arpa

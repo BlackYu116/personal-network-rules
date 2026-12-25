@@ -2,6 +2,23 @@
 
 重大稳定节点均使用不可变 Git 标签（`vYYYY.MM.DD`）标记；任意客户端直接把 URL 中的 `@main` / `main` 改为对应标签名（例如 `@v2026.12.25`，历史基线 `@v2026.12.05` 亦完整保留）即可瞬间锁回该版本。
 
+## [main] — 2026-12-25（ClashMac 全球旅居方案、国内高频 App 提速、Stripe 后台锁定与 CDN 自动刷新）
+
+> 稳定标签 `v2026.12.25`（commit `cdc5722`）保持不动作为零秒回滚点。
+
+- **ClashMac 全球旅居自适应方案（不影响软路由 OpenClash）**
+  - 新增 [mihomo/clashmac-travel.yaml](mihomo/clashmac-travel.yaml)（免塔台一步直连，搭配「挂载代理提供者…」注入订阅，所有 `rule-providers` 走 `fastly.jsdelivr.net` 且移除 `proxy` 字段避免冷启动死锁）与 [dns/clashmac-travel.yaml](dns/clashmac-travel.yaml)（塔台导出合并用片段）。
+  - 使用 macOS 物理网卡 `direct-nameserver: [system]` 与 Captive Portal `system`，避免出国切 `🌍 海外默认 -> DIRECT` 时反向跨墙发往 `223.5.5.5`；保留软路由 [mihomo/openclash-stability.conf](mihomo/openclash-stability.conf) 严禁 `system` 的防回环约束。
+- **9 款国内高频 App 提速与业务分流补齐**
+  - 在 [rules/direct.yaml](rules/direct.yaml) 加入 `+.pingpongx.com`（固定直连）及 8 条被通用广告库误杀导致超时重试的风控/百川鉴权/HTTPDNS 边缘调度域（`fourier.taobao.com`、`retcode.taobao.com`、`baichuan-sdk.alicdn.com`、`nbsdk-baichuan.alicdn.com`、`nbsdk-baichuan.taobao.com`、`gia.jd.com`、`dig.bdurl.net`、`sf3-ttcdn-tos.pstatp.com`）。
+  - 扩展 [rules/cn-light-extra.yaml](rules/cn-light-extra.yaml) 与 [dns/mihomo.yaml](dns/mihomo.yaml) `nameserver-policy`，补齐抖音（视频/直播）、小红书、米家、淘宝、闲鱼、美团、京东、网易邮箱与网易云音乐的高频及边缘 CDN 后缀（免触发底部 `GEOIP,CN` 现场 DNS 解析）。
+  - 将米家 IoT 域（`+.io.mi.com`、`+.mijia.tech`、`+.xiaomi.net`、`+.ijai.com`）加入 `fake-ip-filter` 与 `sniffer.skip-domain`（同步至 QX 与 Shadowrocket），避免 Fake-IP 与 443 嗅探干扰私有连接握手。
+  - 在 [data/financial-services.yaml](data/financial-services.yaml) 新增 Stripe 商户管理后台精确主机（76 条金融记录，归入 `🏦 银行-美国`），刻意排除 `js.stripe.com`、`checkout.stripe.com`、`billing.stripe.com`、`api.stripe.com`；`ip.net.coffee` 保留在 `🌍 海外默认`。
+- **工程护栏、真实内核 CI 与 jsDelivr 自动刷新**
+  - [rules/ipv6-probes.yaml](rules/ipv6-probes.yaml) 收敛为三端真实 IP 排除表单一事实源，补齐此前漏出 QX / `dns/mihomo.yaml` 的 5 条纯 IPv6 探针。
+  - [scripts/gen_overwrites.py](scripts/gen_overwrites.py) 新增 `--check` 离线同步校验（同时核对本仓库 `rules/*.yaml` 已编入 `qx/rules/*.list`），[qx/filter-remote-snippet.conf](qx/filter-remote-snippet.conf) 与文档主链接统一切至 `fastly.jsdelivr.net`。
+  - 新增 [scripts/purge_jsdelivr.py](scripts/purge_jsdelivr.py)，在 [.github/workflows/validate.yml](.github/workflows/validate.yml)（推送 `main`）与 [.github/workflows/sync-qx-rules.yml](.github/workflows/sync-qx-rules.yml) 自动刷新 `@main` 边缘缓存；CI 缓存并实跑官方 Mihomo `-t` 校验 4 套配置（含合并后的 `openclash-stability.conf` 与零节点 `clashmac-travel.yaml`）。
+
 ## [v2026.12.25] — 2026-12-25（三链合一、塔台原生禁 IPv6 与纯 IPv6 探针防假阳性实机验收基线）
 
 - **IPv6 探测假阳性拦截与塔台原生禁 IPv6**

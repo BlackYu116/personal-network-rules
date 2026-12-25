@@ -19,5 +19,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Cache Mihomo binary and GeoData
+        id: mihomo-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mihomo
+          key: mihomo-v1.19.36-geodata-v1
+      - name: Download Mihomo binary and GeoData if uncached
+        if: steps.mihomo-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/mihomo
+          curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-amd64-compatible-v1.19.36.gz" | gunzip > ~/.cache/mihomo/mihomo
+          chmod +x ~/.cache/mihomo/mihomo
+          curl -fsSL -o ~/.cache/mihomo/GeoSite.dat "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat"
+          curl -fsSL -o ~/.cache/mihomo/GeoIP.dat "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat"
       - run: python -m pip install -r requirements.txt
-      - run: ./scripts/verify.sh
+      - name: Run full verification suite
+        run: |
+          export MIHOMO_BIN="$HOME/.cache/mihomo/mihomo"
+          export MIHOMO_GEODATA_DIR="$HOME/.cache/mihomo"
+          ./scripts/verify.sh
+      - name: Purge jsDelivr @main cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: python scripts/purge_jsdelivr.py

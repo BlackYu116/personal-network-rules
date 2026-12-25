@@ -12,13 +12,15 @@
 | **塔台（合并多机场 → 导出 OpenClash / ClashMac）** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/tower.yaml` |
 | **OpenClash 稳态模块（兼容 Tailscale）** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/openclash-stability.conf` |
 
-**为什么精简到这 3 条就够了（第一性原理）**：① `qx/profile.conf` 已内置全部规则、DNS、解析器与体检脚本，全球（含国内无代理）统一用这一条即可（旧 `qx/profile-cn.conf` 保留为同内容兼容别名，不会 404）；② `tower.yaml` 现已内置顶层 `ipv6: false` 与纯 IPv6 探测域名拦截（[rules/ipv6-probes.yaml](rules/ipv6-probes.yaml)），负责在塔台合并多机场；③ `mihomo/openclash-stability.conf` 之所以仍需单独挂载，是因为塔台导出的 Clash 配置仅写死 4 条基础 `fake-ip-filter`，不含 OpenWrt 防自回环的 `nameserver-policy` 与 Tello UDP 兜底规则。
+**为什么精简到这 3 条就够了（第一性原理）**：① `qx/profile.conf` 已内置全部规则、DNS、解析器与体检脚本，全球（含国内无代理）统一用这一条即可（旧 `qx/profile-cn.conf` 保留为同内容兼容别名，不会 404）；② `tower.yaml` 现已内置顶层 `ipv6: false` 与纯 IPv6 探测域名拦截（[rules/ipv6-probes.yaml](rules/ipv6-probes.yaml)），负责在塔台合并多机场；③ `mihomo/openclash-stability.conf` 之所以仍需单独挂载，是因为塔台导出的 Clash 配置仅写死 4 条基础 `fake-ip-filter`，不含 OpenWrt 防自回环的 `nameserver-policy` 与 Tello UDP 兜底规则。随身 MacBook（ClashMac）可直接使用下方的 `mihomo/clashmac-travel.yaml` 搭配「挂载代理提供者…」，避免出国切直连时反向跨墙查询国内 DNS。
 
 <details>
-<summary>其他备用链接（Shadowrocket / ClashMac 进阶覆写 / GitHub Raw 回源）</summary>
+<summary>其他备用链接（ClashMac 旅居版 / Shadowrocket / GitHub Raw 回源）</summary>
 
 | 用途 / 客户端 | jsDelivr CDN | GitHub Raw 回源 |
 |---|---|---|
+| **ClashMac 全球旅居一步直连（免塔台，挂载代理提供者）** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/clashmac-travel.yaml` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/clashmac-travel.yaml` |
+| **ClashMac 旅居自适应 DNS / Sniffer 片段（塔台导出合并用）** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/dns/clashmac-travel.yaml` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/dns/clashmac-travel.yaml` |
 | **塔台导入：iOS 轻稳版（Shadowrocket / 塔台直导 QX）** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/tower-qx.yaml` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/tower-qx.yaml` |
 | **Shadowrocket 稳态模块** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/shadowrocket/stability.sgmodule` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/shadowrocket/stability.sgmodule` |
 | **OpenClash 规则集自动更新模块（仅非 Tailscale）** | `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/openclash-ruleset.conf` | `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-ruleset.conf` |
@@ -74,8 +76,8 @@
 ## 跨 Agent 接手、回滚与异地灾备
 
 - **新 Agent 接手入口**：[AGENTS.md](AGENTS.md) / [CLAUDE.md](CLAUDE.md)（含全部源文件职责表、OpenWrt/QX 实机防坑约束与发版步骤）
-- **版本历史与快速回滚**：[CHANGELOG.md](CHANGELOG.md)（客户端把 `@main` 改为稳定标签如 `@v2026.12.05` 即可零秒回退；仓库侧用 `git revert`）
-- **自动同步与异地灾备**：[.github/workflows/sync-qx-rules.yml](.github/workflows/sync-qx-rules.yml) 每周一自动同步上游规则；[.github/workflows/mirror-gitlab.yml](.github/workflows/mirror-gitlab.yml) 支持按需配置 GitLab 异地全量镜像备份（不建议放国内审查平台）
+- **版本历史与快速回滚**：[CHANGELOG.md](CHANGELOG.md)（客户端把 `@main` 改为稳定标签如 `@v2026.12.25` 即可零秒回退；仓库侧用 `git revert`）
+- **自动同步与 CDN 刷新**：只保留 GitHub + jsDelivr；[.github/workflows/validate.yml](.github/workflows/validate.yml) 在每次推送 `main` 后实跑 Mihomo 内核校验并自动刷新 jsDelivr `@main` 缓存，[.github/workflows/sync-qx-rules.yml](.github/workflows/sync-qx-rules.yml) 每周一自动同步上游规则并刷新 CDN（[.github/workflows/mirror-gitlab.yml](.github/workflows/mirror-gitlab.yml) 默认关闭）
 
 ## 文档索引
 

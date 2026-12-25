@@ -31,3 +31,13 @@ payload:
 - +.citibankonline.com
 - +.brex.com
 - +.ramp.com
+- dashboard.stripe.com
+- edge-dashboard.stripe.com
+- connect.stripe.com
+- edge-connect.stripe.com
+- access.stripe.com
+- auth.stripe.com
+- workbench.stripe.com
+- edge-workbench.stripe.com
+- support.stripe.com
+- support-conversations.stripe.com

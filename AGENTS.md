@@ -13,7 +13,7 @@
 | [data/financial-services.yaml](data/financial-services.yaml) | 75 条已核实金融/券商域族与共享入口 | `rules/bank-*.yaml`、`rules/broker-*.yaml`、`rules/finance*.yaml`（运行 `python3 scripts/gen_financial_rules.py`） |
 | [tower.yaml](tower.yaml) | Clash/Mihomo 主规则集顺序、18 个 `select` 组与基础 DNS | [tower-qx.yaml](tower-qx.yaml)、[mihomo/openclash-ruleset.conf](mihomo/openclash-ruleset.conf) |
 | [rules/direct.yaml](rules/direct.yaml)、[rules/ipv6-probes.yaml](rules/ipv6-probes.yaml)、[rules/proxy.yaml](rules/proxy.yaml)、[rules/hk.yaml](rules/hk.yaml)、[rules/us.yaml](rules/us.yaml)、[rules/cn-light-extra.yaml](rules/cn-light-extra.yaml)、[rules/crypto.yaml](rules/crypto.yaml)、[rules/ai-x.yaml](rules/ai-x.yaml) | 个人置顶直连/纯 IPv6 探测拦截/代理/港美专项/加密/AI 域名规则 | 全部同步进入 [qx/rules/routing.list](qx/rules/routing.list)、[qx/rules/cn-direct.list](qx/rules/cn-direct.list) |
-| [dns/mihomo.yaml](dns/mihomo.yaml)、[mihomo/tello-udp.yaml](mihomo/tello-udp.yaml) | Mihomo 高级 DNS 策略、`fake-ip-filter` 与 Tello UDP 兜底 | [mihomo/openclash-stability.conf](mihomo/openclash-stability.conf)、[shadowrocket/stability.sgmodule](shadowrocket/stability.sgmodule)、[qx/profile.conf](qx/profile.conf)、[qx/profile-cn.conf](qx/profile-cn.conf)、[qx/dns-snippet.conf](qx/dns-snippet.conf) |
+| [dns/mihomo.yaml](dns/mihomo.yaml)、[mihomo/tello-udp.yaml](mihomo/tello-udp.yaml) | Mihomo 高级 DNS 策略、`fake-ip-filter` 与 Tello UDP 兜底 | [mihomo/openclash-stability.conf](mihomo/openclash-stability.conf)、[dns/clashmac-travel.yaml](dns/clashmac-travel.yaml)、[mihomo/clashmac-travel.yaml](mihomo/clashmac-travel.yaml)、[shadowrocket/stability.sgmodule](shadowrocket/stability.sgmodule)、[qx/profile.conf](qx/profile.conf)、[qx/profile-cn.conf](qx/profile-cn.conf)、[qx/dns-snippet.conf](qx/dns-snippet.conf) |
 | [qx/parser-core.js](qx/parser-core.js) + `qx/vendor/` | 极简备用 QX 资源解析器源码 | [qx/resource-parser.js](qx/resource-parser.js)（运行 `node scripts/build_qx_parser.js`） |
 | [qx/exit-check.js](qx/exit-check.js) | QX 节点出口/TLS 纯净度体检脚本 | 被 [qx/profile.conf](qx/profile.conf) 与 [qx/profile-cn.conf](qx/profile-cn.conf) 直接引用 |
 
@@ -22,20 +22,22 @@
 ```bash
 python3 scripts/gen_financial_rules.py   # 仅修改 data/financial-services.yaml 时需要
 python3 scripts/gen_overwrites.py        # 修改任一规则或 DNS 源后必跑
-./scripts/verify.sh                      # 完整静态 + 600+ 路由用例 + JS 校验
+./scripts/verify.sh                      # 含 --check 同步校验、purge 路径检查、真实 mihomo -t、600+ 路由用例与 JS 校验
 ```
+
+推送 `main` 后，CI 会自动运行 `python3 scripts/purge_jsdelivr.py` 刷新 jsDelivr `@main` 边缘缓存。
 
 ---
 
 ## 2. 实机踩坑硬约束（违反会导致断流或导入失败）
 
-### OpenWrt / OpenClash（Mihomo）
-1. **`direct-nameserver` 与 `nameserver-policy` 严禁写 `system` 或 DoH**：OpenWrt 旁路由上 `system` 指向本机 `127.0.0.1` dnsmasq，会触发解析自回环（如 `captive.apple.com` 解析为空）；单点 DoH（如 AliDNS HTTP/2）在直连池易挂起触发 Mihomo 精确 5.0 秒超时 `SSL_ERROR_SYSCALL`。必须保留无状态双备份纯 UDP（`223.5.5.5` + `119.29.29.29`）。
+### OpenWrt / OpenClash 与 macOS ClashMac 物理边界
+1. **`openclash-stability.conf` 的 `direct-nameserver` 与 `nameserver-policy` 严禁写 `system` 或 DoH**：OpenWrt 旁路由上 `system` 指向本机 `127.0.0.1` dnsmasq，会触发解析自回环（如 `captive.apple.com` 解析为空）；单点 DoH（如 AliDNS HTTP/2）在直连池易挂起触发 Mihomo 精确 5.0 秒超时 `SSL_ERROR_SYSCALL`。必须保留无状态双备份纯 UDP（`223.5.5.5` + `119.29.29.29`）。**例外边界**：macOS 随身 ClashMac 专用派生产物 [dns/clashmac-travel.yaml](dns/clashmac-travel.yaml) 与 [mihomo/clashmac-travel.yaml](mihomo/clashmac-travel.yaml) 不存在 OpenWrt dnsmasq 回环，允许并必须使用 `direct-nameserver: [system]`（配合 Captive Portal `system`），避免出国切 `DIRECT` 时跨墙反向发往 `223.5.5.5`；在家连已启用 OpenClash Fake-IP 的旁路由时请勿同时开启 ClashMac TUN。
 2. **`dns.ipv6` 必须为 `false`**：IPv6 路线已回滚，禁止开启 IPv6 DNS 解析。
 3. **`nameserver-policy` 禁止用 `rule-set:`**：塔台静态导出（含 Tailscale）不含 `rule-providers`，必须用 `geosite:` + 显式国内/Apple CDN 后缀兜底。
 4. **Tailscale 保护**：[mihomo/openclash-stability.conf](mihomo/openclash-stability.conf) 的 `+rules` 只能前置 Tello UDP 500/4500 两条规则，严禁前置 `private` / `private-ip`。
 5. **OpenClash 上传格式**：OpenClash 网页仅接受 `.conf` / `.txt`（不认 `.ini`），且 `dns.fake-ip-filter` 必须使用标准完整 `fake-ip-filter:`（不依赖 `+fake-ip-filter:` 嵌套语法）。
-6. **顶层 `ipv6: false` 与纯 IPv6 探针双层拦截**：[tower.yaml](tower.yaml)、[tower-qx.yaml](tower-qx.yaml) 与 [mihomo/openclash-stability.conf](mihomo/openclash-stability.conf) 顶层均须保持 `ipv6: false`（塔台解析器读取顶层 `ipv6: false` 后会自动关闭导出配置的 IPv6）；纯 `AAAA`-only 探测域名（如 `v6.ipinfo.io`、`api-ipv6.ip.sb`、`6.ipw.cn`）须同时保留在 [rules/ipv6-probes.yaml](rules/ipv6-probes.yaml)（`REJECT`）与 `fake-ip-filter` 中，防止 Fake-IP 或 HTTP `CONNECT` 代拨远端机场 IPv6 造成检测站假阳性。严禁将双栈主站域名（如 `test-ipv6.com`、`ipinfo.io`、`ip.sb`、`google.com`）放入 `ipv6-probes.yaml`。
+6. **顶层 `ipv6: false` 与纯 IPv6 探针双层拦截**：[tower.yaml](tower.yaml)、[tower-qx.yaml](tower-qx.yaml)、[mihomo/openclash-stability.conf](mihomo/openclash-stability.conf) 与 [mihomo/clashmac-travel.yaml](mihomo/clashmac-travel.yaml) 顶层均须保持 `ipv6: false`（塔台解析器读取顶层 `ipv6: false` 后会自动关闭导出配置的 IPv6）；纯 `AAAA`-only 探测域名（如 `v6.ipinfo.io`、`api-ipv6.ip.sb`、`6.ipw.cn`）以 [rules/ipv6-probes.yaml](rules/ipv6-probes.yaml) 为单一事实源，由生成器自动合并进 Mihomo `fake-ip-filter`、QX `dns_exclusion_list` 与 Shadowrocket `always-real-ip`，防止 Fake-IP 或 HTTP `CONNECT` 代拨远端机场 IPv6 造成检测站假阳性。严禁将双栈主站域名（如 `test-ipv6.com`、`ipinfo.io`、`ip.sb`、`google.com`）放入 `ipv6-probes.yaml`。
 7. **国内外测 IP 边界与远端机场服务端行为区分**：`+.ipip.net` 须保留在 [rules/direct.yaml](rules/direct.yaml)、`nameserver-policy`（`223.5.5.5` + `119.29.29.29`）与 `fake-ip-filter` 中以直取国内真实 CDN IP；严禁将 `api.ip.sb` 改为 `DIRECT`（它是面板代理出口槽位；部分商业机场落地机在服务端按 TLS SNI 拦截 `api.ip.sb` / `ip.net.coffee`，或将 `chatgpt.com` / `claude.ai` 的 TLS SNI 强制分流至美区 `/48` IPv6 解锁池，这属于远端机场服务端策略，并非本地 IPv6 泄漏或规则故障）。
 
 ### Quantumult X

@@ -1,6 +1,6 @@
-# 各客户端安装与使用手册（Raw 链接总指南）
+# 各客户端安装与使用手册（jsDelivr 直连链接总指南）
 
-仓库所有产物均可通过 GitHub Raw URL 直接导入或下载，无需翻找本地文件。
+仓库所有产物均可通过 `fastly.jsdelivr.net` CDN URL 直接导入或下载（国内外无代理均直连可达，push 后由 CI 自动刷新缓存），无需翻找本地文件。
 
 ---
 
@@ -25,12 +25,12 @@
 1. 在塔台导入 `tower.yaml` 并导出完整 Clash/Mihomo 配置，上传并切换到该配置。
 2. **下载并上传稳态模块（强烈推荐，兼容 Tailscale）**：
    - 下载地址（右键另存为 `.conf`）：
-     `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-stability.conf`
+     `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/openclash-stability.conf`
    - 在 OpenClash「运行状态」→「覆写模块」→ 上传此 `.conf`（**匹配配置文件填 `all`**）→ 启用 → 重启插件。
-   - 效果：补齐 Mihomo `nameserver-policy`（内置显式国内与 Apple CDN 兜底，不依赖 `GeoSite.dat` 或 `rule-set:`）、完整 `fake-ip-filter`（Tello ePDG / 酒店认证页 / Apple Push / NTP / STUN）、`sniffer` 嗅探、`tcp-concurrent` 并发与 Tello UDP 500/4500 直连。
+   - 效果：补齐 Mihomo `nameserver-policy`（内置显式国内与 Apple CDN 兜底，不依赖 `GeoSite.dat` 或 `rule-set:`）、完整 `fake-ip-filter`（Tello ePDG / 酒店认证页 / Apple Push / 米家 IoT / NTP / STUN / 纯 IPv6 探针）、`sniffer` 嗅探、`tcp-concurrent` 并发与 Tello UDP 500/4500 直连。
    - **冲突提醒**：开启本模块后，OpenClash 自带的 `Tello` / `Wi-Fi Calling` 覆写模块可保持关闭避免重复。
 3. **可选自动更新规则集模块（仅非 Tailscale 配置启用）**：
-   - `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/openclash-ruleset.conf`
+   - `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/openclash-ruleset.conf`
    - 含内置 Tailscale 节点/前置规则的配置**不要**启用此模块，以免通用私网规则抢在 Tailscale 前面。
 4. **OpenClash 网页建议确认的 3 个开关**：
    - 「覆写设置」→「TUN 堆栈类型」：若 `gVisor` 偶发微卡顿可切换为 `mixed` 观察 48 小时；
@@ -39,12 +39,23 @@
 
 ---
 
-## 3. ClashMac（macOS 客户端）
+## 3. ClashMac（macOS 全球旅居自适应）
 
-- 直接导入塔台基于 `tower.yaml` 导出的配置即可。
-- 如需补全高级分流 DNS 与 Tello UDP 兜底，可在 ClashMac 配置覆写（Override/Merge）中合并以下两份：
-  - `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/dns/mihomo.yaml`
-  - `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/mihomo/tello-udp.yaml`
+随身 MacBook 出国切 `🌍 海外默认 -> DIRECT` 时，**不要**照搬软路由的 [mihomo/openclash-stability.conf](../mihomo/openclash-stability.conf)（其 `direct-nameserver` 固定为国内纯 UDP，海外直连会跨墙反向查询 `223.5.5.5`）。请改用专为 macOS 设计的旅居自适应方案（`direct-nameserver: [system]`，Captive Portal 探针强制 `system`）：
+
+### 方式 A（推荐）：1 条链接免塔台 + 挂载代理提供者
+
+1. 先在 ClashMac「配置文件」页添加你的机场远程订阅。
+2. 点「导入远程配置」粘贴下方链接并切为当前配置：
+   `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/mihomo/clashmac-travel.yaml`
+   （全部 34 个规则集走 `fastly.jsdelivr.net` 且无 `proxy` 字段，避免首次冷启动时 `🌍 海外默认=REJECT` 导致拉取死锁。）
+3. 对该配置执行「挂载代理提供者…」（`Mount Proxy Providers…`）勾选你的订阅，节点即自动注入全部 18 个策略组。
+4. 国内按需手选固定出口；出国（如赴日）只需将 `🌍 海外默认` 一键切为 `DIRECT`，当地与海外直连域名立即走物理网卡 `system` DNS，酒店认证页秒弹，锁区业务仍稳锁各自纯净出口。
+
+### 方式 B：继续从塔台导出带内置 Tailscale / 节点的本地配置
+
+- 导入后在文本编辑器合并 [dns/clashmac-travel.yaml](../dns/clashmac-travel.yaml) 的 `sniffer:` 与 `dns:` 段，或在 ClashMac「内核设置… → DNS」将直连 DNS 设为 `system`。
+- **防双层代理提醒**：在家连接已开启 OpenClash Fake-IP 的旁路由时，无需同时打开 ClashMac TUN（避免 `system` DNS 读到上层 `198.18.x.x` Fake-IP）；单独使用（主路由、手机热点、咖啡厅、酒店 Wi-Fi）时开启即可。
 
 ---
 
@@ -54,7 +65,7 @@
 
 1. **下载 1 条完整配置（唯一需要粘贴的链接）**：
    - 打开 QX「设置 → 配置文件 → 下载」，粘贴下方 URL 并启用：
-     `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/profile.conf`
+     `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/profile.conf`
    - 已全部内置：
      - **KOP-XIAO 标准资源解析器**（通过 `fastly.jsdelivr.net` 国内外直连，全协议与各类机场订阅原生支持）；
      - 7 个纯节点出口组（`🌐 出口-默认`、`🇭🇰 出口-香港`、`🇺🇸 出口-美国`、`🇸🇬 出口-新加坡`、`🏦 出口-金融`、`🪙 出口-Crypto`、`🤖 出口-AI`）+ 18 个业务策略组（默认直指各自专属 `出口-*`，不用逐个从 `reject` 翻开关）；
@@ -76,8 +87,8 @@
 ## 5. Shadowrocket（小火箭）
 
 1. 在塔台导入 `tower-qx.yaml` 并导出给 Shadowrocket（仅 ~5,600 条域名 + `GEOIP,CN,DIRECT`，轻量不膨胀）。
-2. 在 Shadowrocket「配置 → 模块 → +」直接粘贴以下 Raw URL 安装稳态模块：
-   - `https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/shadowrocket/stability.sgmodule`
+2. 在 Shadowrocket「配置 → 模块 → +」直接粘贴以下 CDN URL 安装稳态模块：
+   - `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/shadowrocket/stability.sgmodule`
    - 自动启用 `ipv6 = false`、Captive Portal / LAN 跳过代理，以及 Tello ePDG / Push / NTP / STUN 真实 IP 解析。
 
 ---

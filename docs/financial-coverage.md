@@ -37,7 +37,7 @@
 
 覆盖HSBC美国、Mercury、美国华美/Velo、Chase、Bank of America、Wells Fargo、Capital One、U.S. Bank、PNC、TD美国、Discover、Ally、SoFi、Citi专用零售入口，以及Brex/Ramp的列明服务域。
 
-Mercury、Brex、Ramp是金融科技服务，本规则组将其作为美国资金服务处理，不把它们描述为持牌银行。华美美国使用 `eastwestbank.com`/`velobank.com`，不是菲律宾的 `eastwestbanker.com`。[逐家公开登录与服务证据](evidence/2026-10-17-us-expansion.json)
+Mercury、Brex、Ramp是金融科技服务，本规则组将其作为美国资金服务处理，不把它们描述为持牌银行。Stripe 仅将商户管理后台、登录鉴权、Connect 与 Workbench 的精确主机（`dashboard.stripe.com`、`connect.stripe.com`、`access.stripe.com`、`auth.stripe.com`、`workbench.stripe.com` 及其 `edge-*` / `support*` 入口）归入 `银行-美国`，刻意排除 `js.stripe.com`、`checkout.stripe.com`、`billing.stripe.com`、`api.stripe.com`，避免浏览普通海外网站结账组件时绕行金融出口。华美美国使用 `eastwestbank.com`/`velobank.com`，不是菲律宾的 `eastwestbanker.com`。[逐家公开登录与服务证据](evidence/2026-10-17-us-expansion.json)
 
 `depositbridgeplus-eastwestbank.fisglobal.com`、TD美国的特定业务主机等按精确主机处理，不把整个FIS或第三方平台都分美国。
 

@@ -3,21 +3,79 @@
 # 让国内主流流量免触发 DNS 解析秒直连，其余长尾站点由底部 GEOIP,CN,DIRECT 兜底。
 payload:
 - +.cn
+# 腾讯 / 微信 / 常用 AI
 - +.qq.com
 - +.wechat.com
 - +.weixin.qq.com
 - +.bilibili.com
 - +.bilivideo.com
+- +.pinduoduo.com
+- +.doubao.com
+- +.deepseek.com
+# 淘宝 / 天猫 / 闲鱼 / 支付宝 / 阿里 CDN
 - +.taobao.com
 - +.tmall.com
 - +.alipay.com
 - +.alicdn.com
-- +.jd.com
-- +.pinduoduo.com
+- +.tbcache.com
+- +.goofish.com
+- +.idlefish.com
+- +.xianyu.mobi
+- +.mmstat.com
+- +.alibabadns.com
+# 抖音（视频 / 直播 / 图床 / 火山引擎边缘 CDN）
 - +.douyin.com
+- +.douyinvod.com
+- +.douyincdn.com
+- +.douyinliving.com
+- +.douyinpic.com
+- +.zjcdn.com
+- +.byteimg.com
+- +.bytednsdoc.com
+- +.bytegoofy.com
+- +.byteeffecttos.com
+- +.ibytedtos.com
+- +.snssdk.com
+- +.amemv.com
+- +.zijieapi.com
+- +.iesdouyin.com
+- +.pstatp.com
+- +.toutiaoimg.com
+- +.bdurl.net
+- +.volccdn.com
+- +.bsgslb.com
+# 小红书
 - +.xiaohongshu.com
+- +.xhscdn.com
+- +.xhscdn.net
+- +.xhslink.com
+- +.rednote.com
+# 米家 / 小米 IoT
+- +.mi.com
+- +.xiaomi.com
+- +.xiaomi.net
+- +.mi-img.com
+- +.mijia.tech
+- +.ijai.com
+- +.yeelight.com
+# 美团 / 大众点评
 - +.meituan.com
+- +.meituan.net
+- +.dianping.com
+- +.dpfile.com
+- +.sankuai.com
+# 京东
+- +.jd.com
+- +.360buyimg.com
+- +.360buy.com
+- +.jd.hk
+- +.jcloudcs.com
+- +.jdbstatic.com
+# 网易邮箱 / 网易云音乐
 - +.163.com
+- +.126.com
 - +.126.net
-- +.doubao.com
-- +.deepseek.com
+- +.127.net
+- +.yeah.net
+- +.netease.com
+- +.163yun.com

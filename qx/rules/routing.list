@@ -145,6 +145,15 @@ host, detectportal.firefox.com, direct
 host-suffix, uuyc.163.com, direct
 host-suffix, uu.163.com, direct
 host-suffix, ipip.net, direct
+host-suffix, pingpongx.com, direct
+host, fourier.taobao.com, direct
+host, retcode.taobao.com, direct
+host, baichuan-sdk.alicdn.com, direct
+host, nbsdk-baichuan.alicdn.com, direct
+host, nbsdk-baichuan.taobao.com, direct
+host, gia.jd.com, direct
+host, dig.bdurl.net, direct
+host, sf3-ttcdn-tos.pstatp.com, direct
 host, v6.ipinfo.io, reject
 host, api-ipv6.ip.sb, reject
 host, api6.ipify.org, reject
@@ -225,6 +234,16 @@ host-suffix, sofi.com, 🏦 银行-美国
 host-suffix, citibankonline.com, 🏦 银行-美国
 host-suffix, brex.com, 🏦 银行-美国
 host-suffix, ramp.com, 🏦 银行-美国
+host, dashboard.stripe.com, 🏦 银行-美国
+host, edge-dashboard.stripe.com, 🏦 银行-美国
+host, connect.stripe.com, 🏦 银行-美国
+host, edge-connect.stripe.com, 🏦 银行-美国
+host, access.stripe.com, 🏦 银行-美国
+host, auth.stripe.com, 🏦 银行-美国
+host, workbench.stripe.com, 🏦 银行-美国
+host, edge-workbench.stripe.com, 🏦 银行-美国
+host, support.stripe.com, 🏦 银行-美国
+host, support-conversations.stripe.com, 🏦 银行-美国
 host-suffix, hsbc.com.sg, 🏦 银行-新加坡
 host-suffix, dbs.com.sg, 🏦 银行-新加坡
 host-suffix, posb.com.sg, 🏦 银行-新加坡

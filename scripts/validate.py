@@ -3,7 +3,9 @@
 import argparse
 import concurrent.futures
 import ipaddress
+import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -12,7 +14,17 @@ from pathlib import Path
 
 import yaml
 from gen_financial_rules import POLICIES, catalog, outputs
-from gen_overwrites import CN_LIGHT_URL, JSDELIVR_RAW, KOP_XIAO_PARSER_URL, QX_LOCAL_PRIVATE_CIDRS, REPO_RAW, build_tower_qx
+from gen_overwrites import (
+    CAPTIVE_PORTAL_HOSTS,
+    CN_LIGHT_URL,
+    JSDELIVR_RAW,
+    KOP_XIAO_PARSER_URL,
+    QX_LOCAL_PRIVATE_CIDRS,
+    REPO_RAW,
+    SNIFFER_SKIP_DOMAINS,
+    build_tower_qx,
+    effective_fake_ip_filter,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser()
@@ -261,9 +273,21 @@ cases = {h: 'DIRECT' for h in [
     'www.baidu.com', 'www.taobao.com', 'www.jd.com', 'www.xiaohongshu.com', 'service.gov.cn',
     'zhihu.com', '36kr.com', 'www.caixin.com', 'uuyc.163.com', 'uu.163.com', 'myip.ipip.net',
 ]}
-cases.update({h: 'REJECT' for h in [
-    'v6.ipinfo.io', 'api-ipv6.ip.sb', 'api6.ipify.org', 'v6.ident.me',
-    'ipv6.icanhazip.com', 'ipv6.ippure.com', 'ipv6.ping0.cc', '6.ipw.cn', 'ipv6.google.com',
+ipv6_probes = yaml.safe_load((ROOT / 'rules' / 'ipv6-probes.yaml').read_text())['payload']
+for probe in ipv6_probes:
+    if probe.startswith('+.'):
+        suffix = probe[2:]
+        cases[suffix] = 'REJECT'
+        cases['probe.' + suffix] = 'REJECT'
+    else:
+        cases[probe] = 'REJECT'
+cases.update({h: 'DIRECT' for h in [
+    'www.pingpongx.com', 'fourier.taobao.com', 'retcode.taobao.com',
+    'baichuan-sdk.alicdn.com', 'nbsdk-baichuan.alicdn.com', 'nbsdk-baichuan.taobao.com',
+    'gia.jd.com', 'dig.bdurl.net', 'sf3-ttcdn-tos.pstatp.com',
+    'www.goofish.com', 'sns-webpic-qc.xhscdn.com', 'v26-web.douyinvod.com',
+    'pull-flv-l11.douyincdn.com', 'm701.music.126.net', 'mail.126.com',
+    'api.io.mi.com', 'jd.hk',
 ]})
 cases.update({h: APPLE for h in [
     'mensura.cdn-apple.com', 'appldnld.g.aaplimg.com', 'a1.mzstatic.com', 'swscan.apple.com',
@@ -277,11 +301,20 @@ cases.update({h: US_SVC for h in [
 cases.update({h: F for h in ['trade.thinkorswim.com', 'www.tdameritrade.com', 'www.ameritrade.com', 'tos.mx', 'tosmediaserver.schwab.com', 'thinkorswim-services.schwab.com', 'papermoney-services.schwab.com', 'test.schwab.tech', 'thinkorswim-services-b.tos-prd.prd.gcp.schwabcloud.com', 'www.schwab.com.hk', 'www.schwab.com.sg', 'www.hsbc.co.uk', 'www.hsbc.com', 'www2.secure.hsbcnet.com', 'www.privatebanking.hsbc.com', 'www.hsbc.com.au', 'www.interactivebrokers.com', 'api.ibkr.com', 'www.schwab.com', 'www.longbridge.com', 'openapi.longportapp.com']})
 cases.update({h: CN for h in ['www.hsbc.com.cn', 'www.services.online-banking.hsbc.com.cn', 'www.hsbcqh.com.cn', 'www.hsbcinsurance.com.cn', 'www.cn.secure.hsbcnet.com', 'www.icbc.com.cn', 'www.ccb.com', 'www.boc.cn', 'www.abchina.com', 'www.cmbchina.com', 'www.bankcomm.com']})
 cases.update({h: HK for h in ['www.hsbc.com.hk', 'www.services.online-banking.hsbc.com.hk', 'financialplanningpublic.hk.personal-banking.hsbc.com', 'bank.za.group', 'developer.bank.za.group', 'bank-invest.za.group', 'business-internet-banking.za.group', 'cdn.za.group']})
-cases.update({h: US for h in ['www.us.hsbc.com', 'www.security.us.hsbc.com', 'services.online-banking.us.hsbc.com', 'investmentsplanning.us.personal-banking.hsbc.com']})
+cases.update({h: US for h in [
+    'www.us.hsbc.com', 'www.security.us.hsbc.com', 'services.online-banking.us.hsbc.com',
+    'investmentsplanning.us.personal-banking.hsbc.com',
+    'dashboard.stripe.com', 'connect.stripe.com', 'access.stripe.com', 'auth.stripe.com', 'workbench.stripe.com',
+]})
 cases.update({h: SG for h in ['www.hsbc.com.sg', 'www.dbs.com.sg', 'internet-banking.dbs.com.sg', 'www.posb.com.sg', 'www.ocbc.com', 'internet.ocbc.com', 'pib.uob.com.sg', 'www.uob.sg', 'www.uobgroup.com.sg', 'www.starryblu.com', 'blog.starryblu.com', 'h2static.wotransfer.com', 'sg.starryblu.com', 'starryblu-public.oss-accelerate.aliyuncs.com']})
 cases.update({h: C for h in ['www.binance.com', 'www.okx.com', 'www.tradingview.com', 'zftksc.cdn-settings.appsflyersdk.com']})
 cases.update({h: A for h in ['claude.ai', 'x.com', 'api.x.com', 'pbs.twimg.com', 'video.twimg.com', 't.co', 'grok.com', 'x.ai', 'chatgpt.com', 'cdn.oaistatic.com', 'api.anthropic.com', 'gemini.google.com', 'generativelanguage.googleapis.com', 'aistudio.google.com', 'perplexity.ai', 'api.githubcopilot.com', 'cursor.com']})
-cases.update({h: G for h in ['www.microsoft.com', 'outlook.live.com', 'login.microsoftonline.com', 'apple.news', 'news-client-search.apple.com', 'gateway.icloud.com', 'www.t-mobile.com', 'raw.githubusercontent.com', 'github.com', '208.54.85.1', 'unlisted-routing-test-7d95.net', 'hotel-wifi.jp']})
+cases.update({h: G for h in [
+    'www.microsoft.com', 'outlook.live.com', 'login.microsoftonline.com', 'apple.news', 'news-client-search.apple.com',
+    'gateway.icloud.com', 'www.t-mobile.com', 'raw.githubusercontent.com', 'github.com', '208.54.85.1',
+    'unlisted-routing-test-7d95.net', 'hotel-wifi.jp', 'ip.net.coffee',
+    'js.stripe.com', 'checkout.stripe.com', 'billing.stripe.com', 'api.stripe.com',
+]})
 cases['doubleclick.net'] = ADS
 cases.update({h: A for h in ['copilot.github.com', 'copilot-proxy.githubusercontent.com', 'copilot-telemetry.githubusercontent.com', 'copilot-telemetry-service.githubusercontent.com']})
 cases.update({h: BU for h in ['trade.thinkorswim.com', 'www.tdameritrade.com', 'www.ameritrade.com', 'tos.mx', 'tosmediaserver.schwab.com', 'thinkorswim-services.schwab.com', 'papermoney-services.schwab.com', 'test.schwab.tech', 'thinkorswim-services-b.tos-prd.prd.gcp.schwabcloud.com', 'www.schwab.com.hk', 'www.schwab.com.sg', 'www.schwab.com']})
@@ -420,22 +453,40 @@ stability = load_yaml_unique((ROOT / 'mihomo' / 'openclash-stability.conf').read
 dns_override = load_yaml_unique((ROOT / 'dns' / 'mihomo.yaml').read_text(), 'dns/mihomo.yaml')
 extra = load_yaml_unique((ROOT / 'mihomo/tello-udp.yaml').read_text(), 'mihomo/tello-udp.yaml')['prepend-rules']
 assert '+fake-ip-filter' not in stability['dns'], 'openclash-stability.conf must use standard fake-ip-filter'
-assert stability['dns'] == dns_override['dns'], 'openclash-stability.conf dns out of sync with dns/mihomo.yaml'
+expected_stability_dns = dict(dns_override['dns'])
+expected_stability_dns['fake-ip-filter'] = effective_fake_ip_filter(dns_override, ipv6_probes)
+assert stability['dns'] == expected_stability_dns, 'openclash-stability.conf dns out of sync with dns/mihomo.yaml'
 assert stability['+rules'] == extra, 'openclash-stability.conf +rules out of sync with mihomo/tello-udp.yaml'
 assert not any('private' in r for r in stability['+rules']), 'Stability module must not prepend private rules before Tailscale'
 assert stability['ipv6'] is False, 'openclash-stability.conf must disable top-level ipv6'
 assert stability['tcp-concurrent'] is True and stability['unified-delay'] is True and stability['sniffer']['enable'] is True
+assert stability['sniffer']['skip-domain'] == SNIFFER_SKIP_DOMAINS
+
+# Verify ClashMac travel-adaptive DNS fragment and 1-link complete profile.
+cm_dns = load_yaml_unique((ROOT / 'dns' / 'clashmac-travel.yaml').read_text(), 'dns/clashmac-travel.yaml')
+cm_profile = load_yaml_unique((ROOT / 'mihomo' / 'clashmac-travel.yaml').read_text(), 'mihomo/clashmac-travel.yaml')
+for cm_cfg, cm_label in [(cm_dns, 'dns/clashmac-travel.yaml'), (cm_profile, 'mihomo/clashmac-travel.yaml')]:
+    assert cm_cfg['ipv6'] is False, f'{cm_label} must disable top-level ipv6'
+    assert cm_cfg['dns']['direct-nameserver'] == ['system'], f'{cm_label} must use system direct-nameserver for travel'
+    assert cm_cfg['dns']['direct-nameserver-follow-policy'] is True
+    assert cm_cfg['sniffer']['skip-domain'] == SNIFFER_SKIP_DOMAINS
+    for cp_host in CAPTIVE_PORTAL_HOSTS:
+        assert cm_cfg['dns']['nameserver-policy'][cp_host] == ['system'], f'{cm_label} captive portal must use system: {cp_host}'
+    assert cm_cfg['dns']['fake-ip-filter'] == effective_fake_ip_filter(dns_override, ipv6_probes)
+assert cm_profile['proxy-groups'] == c['proxy-groups'], 'mihomo/clashmac-travel.yaml proxy-groups out of sync with tower.yaml'
+assert cm_profile['rules'] == extra + c['rules'], 'mihomo/clashmac-travel.yaml rules out of sync with tower.yaml + tello-udp.yaml'
+for pname, pbody in cm_profile['rule-providers'].items():
+    assert pbody['url'].startswith('https://fastly.jsdelivr.net/gh/'), f'clashmac-travel provider must use jsDelivr: {pname}'
+    assert 'proxy' not in pbody, f'clashmac-travel provider must omit proxy to avoid cold-start deadlock: {pname}'
 
 assert len(extra) == 2 and all(x.startswith('AND,') and x.endswith(',DIRECT') for x in extra)
 assert dns_override['dns']['ipv6'] is False
-assert '+.pub.3gppnetwork.org' in dns_override['dns']['fake-ip-filter']
-assert '+.uuyc.163.com' in dns_override['dns']['fake-ip-filter']
-assert '+.uu.163.com' in dns_override['dns']['fake-ip-filter']
-assert '+.ipip.net' in dns_override['dns']['fake-ip-filter']
-assert 'v6.ipinfo.io' in dns_override['dns']['fake-ip-filter']
-assert 'ipv6.*.*' in dns_override['dns']['fake-ip-filter']
-assert 'captive.apple.com' in dns_override['dns']['fake-ip-filter']
-assert '+.push.apple.com' in dns_override['dns']['fake-ip-filter']
+for req_filter in [
+    '+.pub.3gppnetwork.org', '+.uuyc.163.com', '+.uu.163.com', '+.ipip.net',
+    '+.io.mi.com', '+.mijia.tech', '+.xiaomi.net', '+.ijai.com',
+    'v6.ipinfo.io', 'ipv6.*.*', 'captive.apple.com', '+.push.apple.com',
+] + ipv6_probes:
+    assert req_filter in dns_override['dns']['fake-ip-filter'], f'Missing {req_filter} in dns/mihomo.yaml fake-ip-filter'
 assert dns_override['dns']['respect-rules'] is True
 # Never use 'system' (OpenWrt 127.0.0.1 dnsmasq loop) or DoH in direct-nameserver.
 assert 'system' not in dns_override['dns']['direct-nameserver'], 'direct-nameserver must avoid system loop on OpenWrt'
@@ -444,11 +495,20 @@ assert '223.5.5.5' in dns_override['dns']['direct-nameserver'] and '119.29.29.29
 # Static/Tailscale exports have no rule-providers; DNS policy must never rely on rule-set: or system loop.
 assert not any(k.startswith('rule-set:') for k in dns_override['dns']['nameserver-policy']), 'nameserver-policy must not require rule-providers'
 assert not any('system' in v for v in dns_override['dns']['nameserver-policy'].values()), 'nameserver-policy must avoid OpenWrt system DNS loop'
-for explicit_key in ['+.baidu.com', '+.zhihu.com', '+.36kr.com', '+.caixin.com', '+.cdn-apple.com', '+.aaplimg.com', '+.cn', '+.pub.3gppnetwork.org', '+.ipip.net']:
+for explicit_key in [
+    '+.baidu.com', '+.zhihu.com', '+.36kr.com', '+.caixin.com', '+.cdn-apple.com', '+.aaplimg.com',
+    '+.cn', '+.pub.3gppnetwork.org', '+.ipip.net', '+.pingpongx.com',
+    '+.goofish.com', '+.xhscdn.com', '+.douyinvod.com', '+.mi.com',
+    '+.meituan.net', '+.360buyimg.com', '+.126.com',
+]:
     assert explicit_key in dns_override['dns']['nameserver-policy'], f'Missing explicit DNS fallback {explicit_key}'
 
 sr_mod = (ROOT / 'shadowrocket' / 'stability.sgmodule').read_text()
-for req in ['#!name=', 'ipv6 = false', 'skip-proxy = %APPEND%', 'always-real-ip = %APPEND%', 'captive.apple.com', '*.pub.3gppnetwork.org', '*.uuyc.163.com', '*.uu.163.com', '*.ipip.net']:
+for req in [
+    '#!name=', 'ipv6 = false', 'skip-proxy = %APPEND%', 'always-real-ip = %APPEND%',
+    'captive.apple.com', '*.pub.3gppnetwork.org', '*.uuyc.163.com', '*.uu.163.com', '*.ipip.net',
+    '*.io.mi.com', '*.mijia.tech', '*.xiaomi.net', '*.ijai.com',
+] + [('*.' + p[2:] if p.startswith('+.') else p) for p in ipv6_probes]:
     assert req in sr_mod, f'Missing {req} in shadowrocket/stability.sgmodule'
 assert '+.' not in sr_mod, 'Shadowrocket module must convert +. patterns to *.'
 
@@ -499,14 +559,14 @@ assert cn_lines_raw[-1 - len(QX_LOCAL_PRIVATE_CIDRS):-1] == QX_LOCAL_PRIVATE_CID
 qx_lines = (ROOT / 'qx' / 'filter-remote-snippet.conf').read_text().splitlines()
 qx_remote = [l for l in qx_lines if l.startswith('https://')]
 expected_qx_remote = [
-    f'{REPO_RAW}qx/rules/routing.list, tag=核心分流, update-interval=86400, opt-parser=false, enabled=true',
-    f'{REPO_RAW}qx/rules/ads.list, tag=广告过滤, force-policy=🛑 广告过滤, update-interval=86400, opt-parser=false, enabled=true',
-    f'{REPO_RAW}qx/rules/cn-direct.list, tag=国内直连, force-policy=direct, update-interval=86400, opt-parser=false, enabled=true',
+    f'{JSDELIVR_RAW}qx/rules/routing.list, tag=核心分流, update-interval=86400, opt-parser=false, enabled=true',
+    f'{JSDELIVR_RAW}qx/rules/ads.list, tag=广告过滤, force-policy=🛑 广告过滤, update-interval=86400, opt-parser=false, enabled=true',
+    f'{JSDELIVR_RAW}qx/rules/cn-direct.list, tag=国内直连, force-policy=direct, update-interval=86400, opt-parser=false, enabled=true',
 ]
 assert qx_remote == expected_qx_remote, 'QX filter_remote must contain exact 3 self-hosted opt-parser=false lists'
 for line in qx_remote:
     url = line.split(',', 1)[0].strip()
-    assert url.startswith(f'{REPO_RAW}qx/rules/'), f'External filter_remote URL disallowed: {url}'
+    assert url.startswith(f'{JSDELIVR_RAW}qx/rules/'), f'External filter_remote URL disallowed: {url}'
     assert '!' not in url, f'Special ! character disallowed in QX URL: {url}'
     assert 'opt-parser=false' in line
 
@@ -568,7 +628,11 @@ def assert_valid_qx_exclusion_list(excl_str, source_label):
         '*.uuyc.163.com',
         '*.uu.163.com',
         '*.ipip.net',
-    ]:
+        '*.io.mi.com',
+        '*.mijia.tech',
+        '*.xiaomi.net',
+        '*.ijai.com',
+    ] + [('*.' + p[2:] if p.startswith('+.') else p) for p in ipv6_probes]:
         assert req in entries, f'Missing {req} in {source_label}'
     for item in entries:
         assert '+.' not in item, f'Clash +. syntax disallowed in {source_label}: {item}'
@@ -724,7 +788,7 @@ for isolated in [F, C, A, HK_SVC, US_SVC, HK, US, SG, BK, BU, BS, FT, WB, TG]:
         f'{isolated} leaked when {G} switched to direct in travel mode'
     )
 
-expected_qx_profile_remote = [l.replace(REPO_RAW, JSDELIVR_RAW) for l in qx_remote]
+expected_qx_profile_remote = list(qx_remote)
 assert qx_sections['filter_remote'] == expected_qx_profile_remote, 'qx/profile.conf [filter_remote] out of sync with snippet'
 for line in qx_sections['filter_remote']:
     fp_parts = [p.strip()[len('force-policy='):] for p in line.split(',') if p.strip().startswith('force-policy=')]
@@ -750,20 +814,65 @@ assert 'microsoft' not in c['rule-providers'] and 'personal-apple-news' not in c
 if args.mihomo_bin:
     with tempfile.TemporaryDirectory(prefix='public-rules-test-') as tmp:
         d = Path(tmp)
-        fixture_config = dict(c)
-        fixture_config['proxies'] = [{'name': n, 'type': 'ss', 'server': '203.0.113.10', 'port': 443, 'cipher': 'aes-128-gcm', 'password': 'validation-only'} for n in ['node-a', 'node-b']]
-        fixture_config['mixed-port'] = 7890
+        geodata_candidates = []
+        if os.environ.get('MIHOMO_GEODATA_DIR'):
+            geodata_candidates.append(Path(os.environ['MIHOMO_GEODATA_DIR']))
+        geodata_candidates.append(Path.home() / 'Library' / 'Application Support' / 'ClashMac' / 'work')
+        for gdir in geodata_candidates:
+            if not gdir.is_dir():
+                continue
+            for gf in ('GeoSite.dat', 'GeoIP.dat', 'Country.mmdb'):
+                src = gdir / gf
+                dest = d / gf
+                if src.is_file() and not dest.exists():
+                    shutil.copy2(src, dest)
         for name, provider, data, payload in loaded:
             dest = d / provider['path']
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
-        path = d / 'validation.yaml'
-        path.write_text(yaml.safe_dump(fixture_config, allow_unicode=True, sort_keys=False))
-        subprocess.run([args.mihomo_bin, '-t', '-d', tmp, '-f', str(path)], check=True)
-        fixture_config['dns'].update(dns_override['dns'])
-        fixture_config['rules'] = extra + fixture_config['rules']
-        path.write_text(yaml.safe_dump(fixture_config, allow_unicode=True, sort_keys=False))
-        subprocess.run([args.mihomo_bin, '-t', '-d', tmp, '-f', str(path)], check=True)
+
+        synthetic_proxies = [
+            {'name': n, 'type': 'ss', 'server': '203.0.113.10', 'port': 443, 'cipher': 'aes-128-gcm', 'password': 'validation-only'}
+            for n in ['node-a', 'node-b']
+        ]
+
+        # 1. tower.yaml
+        cfg_tower = dict(c)
+        cfg_tower['proxies'] = synthetic_proxies
+        cfg_tower['mixed-port'] = 7890
+        p1 = d / 'tower.yaml'
+        p1.write_text(yaml.safe_dump(cfg_tower, allow_unicode=True, sort_keys=False))
+        subprocess.run([args.mihomo_bin, '-t', '-d', tmp, '-f', str(p1)], check=True)
+
+        # 2. tower-qx.yaml
+        cfg_qx = dict(cqx)
+        cfg_qx['proxies'] = synthetic_proxies
+        cfg_qx['mixed-port'] = 7890
+        p2 = d / 'tower-qx.yaml'
+        p2.write_text(yaml.safe_dump(cfg_qx, allow_unicode=True, sort_keys=False))
+        subprocess.run([args.mihomo_bin, '-t', '-d', tmp, '-f', str(p2)], check=True)
+
+        # 3. tower.yaml merged with full openclash-stability.conf [YAML]
+        cfg_oc = dict(c)
+        cfg_oc['proxies'] = synthetic_proxies
+        cfg_oc['mixed-port'] = 7890
+        for key, val in stability.items():
+            if key == '+rules':
+                cfg_oc['rules'] = list(val) + list(cfg_oc['rules'])
+            elif key == 'dns':
+                merged_dns = dict(cfg_oc['dns'])
+                merged_dns.update(val)
+                cfg_oc['dns'] = merged_dns
+            else:
+                cfg_oc[key] = val
+        p3 = d / 'openclash-merged.yaml'
+        p3.write_text(yaml.safe_dump(cfg_oc, allow_unicode=True, sort_keys=False))
+        subprocess.run([args.mihomo_bin, '-t', '-d', tmp, '-f', str(p3)], check=True)
+
+        # 4. mihomo/clashmac-travel.yaml (zero-node raw profile before mounting providers)
+        p4 = d / 'clashmac-travel.yaml'
+        p4.write_text((ROOT / 'mihomo' / 'clashmac-travel.yaml').read_text())
+        subprocess.run([args.mihomo_bin, '-t', '-d', tmp, '-f', str(p4)], check=True)
 
 print(
     f'PASS: {len(groups)} provider-independent groups, {len(loaded)} rule sets '

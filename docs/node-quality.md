@@ -4,12 +4,12 @@
 
 ## 在 Quantumult X 中使用
 
-1. 先备份QX配置。脚本地址为[自己的GitHub Raw](https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/exit-check.js)，不是资源解析器地址。
+1. 先备份QX配置。脚本地址为[自己的 jsDelivr CDN](https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/exit-check.js)（回源备选 `raw.githubusercontent.com`），不是资源解析器地址。
 2. 编辑现有 QX 配置，在已有 `[task_local]` 段增加下面一行；没有该段时再新增段名。不要替换整个现有配置。
 
    ```ini
    [task_local]
-   event-interaction https://raw.githubusercontent.com/BlackYu116/personal-network-rules/main/qx/exit-check.js, tag=出口体检, img-url=text.magnifyingglass.system
+   event-interaction https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@main/qx/exit-check.js, tag=出口体检, img-url=text.magnifyingglass.system
    ```
 
    也可下载脚本到“文件 → 我的iPhone → Quantumult X → Scripts”，将上面的URL换成 `exit-check.js`；远程引用与本地文件二选一。
