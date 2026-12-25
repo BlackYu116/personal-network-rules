@@ -35,9 +35,11 @@ python3 scripts/gen_overwrites.py        # 修改任一规则或 DNS 源后必�
 3. **`nameserver-policy` 禁止用 `rule-set:`**：塔台静态导出（含 Tailscale）不含 `rule-providers`，必须用 `geosite:` + 显式国内/Apple CDN 后缀兜底。
 4. **Tailscale 保护**：[mihomo/openclash-stability.conf](mihomo/openclash-stability.conf) 的 `+rules` 只能前置 Tello UDP 500/4500 两条规则，严禁前置 `private` / `private-ip`。
 5. **OpenClash 上传格式**：OpenClash 网页仅接受 `.conf` / `.txt`（不认 `.ini`），且 `dns.fake-ip-filter` 必须使用标准完整 `fake-ip-filter:`（不依赖 `+fake-ip-filter:` 嵌套语法）。
+6. **顶层 `ipv6: false` 与纯 IPv6 探针双层拦截**：[tower.yaml](tower.yaml)、[tower-qx.yaml](tower-qx.yaml) 与 [mihomo/openclash-stability.conf](mihomo/openclash-stability.conf) 顶层均须保持 `ipv6: false`（塔台解析器读取顶层 `ipv6: false` 后会自动关闭导出配置的 IPv6）；纯 `AAAA`-only 探测域名（如 `v6.ipinfo.io`、`api-ipv6.ip.sb`、`6.ipw.cn`）须同时保留在 [rules/ipv6-probes.yaml](rules/ipv6-probes.yaml)（`REJECT`）与 `fake-ip-filter` 中，防止 Fake-IP 或 HTTP `CONNECT` 代拨远端机场 IPv6 造成检测站假阳性。严禁将双栈主站域名（如 `test-ipv6.com`、`ipinfo.io`、`ip.sb`、`google.com`）放入 `ipv6-probes.yaml`。
+7. **国内外测 IP 边界与远端机场服务端行为区分**：`+.ipip.net` 须保留在 [rules/direct.yaml](rules/direct.yaml)、`nameserver-policy`（`223.5.5.5` + `119.29.29.29`）与 `fake-ip-filter` 中以直取国内真实 CDN IP；严禁将 `api.ip.sb` 改为 `DIRECT`（它是面板代理出口槽位；部分商业机场落地机在服务端按 TLS SNI 拦截 `api.ip.sb` / `ip.net.coffee`，或将 `chatgpt.com` / `claude.ai` 的 TLS SNI 强制分流至美区 `/48` IPv6 解锁池，这属于远端机场服务端策略，并非本地 IPv6 泄漏或规则故障）。
 
 ### Quantumult X
-1. **官方 12 段头齐备且非空**：[qx/profile.conf](qx/profile.conf) 与 [qx/profile-cn.conf](qx/profile-cn.conf) 必须严格包含官方 `sample.conf` 全部 12 个 `[section]` 且顺序一致，空段下必须留标准 `;` 占位注释。
+1. **官方 12 段头齐备且非空（单链统一 CDN）**：[qx/profile.conf](qx/profile.conf) 已统一使用 `fastly.jsdelivr.net`（国内外无代理均直连可达），[qx/profile-cn.conf](qx/profile-cn.conf) 保留为 1:1 兼容别名；两者必须严格包含官方 `sample.conf` 全部 12 个 `[section]` 且顺序一致，空段下必须留标准 `;` 占位注释。
 2. **`[policy]` 双层零混写与严格拓扑序**：QX 不允许同一行混写显式策略名与 `server-tag-regex=.+`，且被引用组必须在引用行之前声明。因此 `[policy]` 顶部是 7 个纯正则选节点组（`出口-*`），下方是 18 个纯显式业务组（默认直指对应 `出口-*`）；去日本把 `🌍 海外默认` 改 `direct` 时，其余 14 个锁区组绝不泄漏。
 3. **`.list` 严格 3 段小写策略**：QX `ip-cidr` / `ip6-cidr` 不支持 Clash 的 `, no-resolve`；内置策略必须为小写 `direct` / `reject`（不可大写）。
 4. **`dns_exclusion_list` 放在 `[general]` 且禁用 Clash 通配符**：只能用精确域名或前缀 `*.suffix`（自动过滤 `stun.*`、`*.stun.*.*`、`+.`）。
@@ -67,9 +69,9 @@ python3 scripts/gen_overwrites.py        # 修改任一规则或 DNS 源后必�
 3. 推送 `main` 或 `v*` 标签后，GitHub Actions [.github/workflows/validate.yml](.github/workflows/validate.yml) 自动全量复检；若配置了仓库变量 `MIRROR_ENABLED=true` 与密文 `GITLAB_MIRROR_URL`，[.github/workflows/mirror-gitlab.yml](.github/workflows/mirror-gitlab.yml) 会同步 `git push --mirror` 到第二云端。
 
 ### 两种回滚方式
-1. **客户端零秒免 Git 回滚**：将订阅链接中的 `@main`（或 `raw.githubusercontent.com/.../main/`）改为上一次稳定标签（如 `@v2026.12.05`）：
-   - `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@v2026.12.05/qx/profile-cn.conf`
-   - `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@v2026.12.05/mihomo/openclash-stability.conf`
+1. **客户端零秒免 Git 回滚**：将订阅链接中的 `@main`（或 `raw.githubusercontent.com/.../main/`）改为上一次稳定标签（如 `@v2026.12.25` 或更早的 `@v2026.12.05`）：
+   - `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@v2026.12.25/qx/profile.conf`
+   - `https://fastly.jsdelivr.net/gh/BlackYu116/personal-network-rules@v2026.12.25/mihomo/openclash-stability.conf`
 2. **仓库历史回滚**（保留完整历史、禁止强推抹除）：
    - 撤销单次错误提交：`git revert <bad_sha>` -> `./scripts/verify.sh` -> `git push origin main`
    - 整体退回某稳定标签的内容：先核对差异 `git diff vYYYY.MM.DD..HEAD`，再通过恢复快照提交到 `main` 并 `./scripts/verify.sh` 验证后推送。

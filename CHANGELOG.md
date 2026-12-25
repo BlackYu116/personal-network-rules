@@ -1,8 +1,8 @@
 # Changelog & 回滚基线索引
 
-重大稳定节点均使用不可变 Git 标签（`vYYYY.MM.DD`）标记；任意客户端直接把 URL 中的 `@main` / `main` 改为对应标签名（例如 `@v2026.12.05`）即可瞬间锁回该版本。
+重大稳定节点均使用不可变 Git 标签（`vYYYY.MM.DD`）标记；任意客户端直接把 URL 中的 `@main` / `main` 改为对应标签名（例如 `@v2026.12.25`，历史基线 `@v2026.12.05` 亦完整保留）即可瞬间锁回该版本。
 
-## [Unreleased] — 2026-12-25
+## [v2026.12.25] — 2026-12-25（三链合一、塔台原生禁 IPv6 与纯 IPv6 探针防假阳性实机验收基线）
 
 - **IPv6 探测假阳性拦截与塔台原生禁 IPv6**
   - 新增 [rules/ipv6-probes.yaml](rules/ipv6-probes.yaml)（14 条纯 IPv6 探测域名/后缀，`REJECT`），同时在 [dns/mihomo.yaml](dns/mihomo.yaml) 的 `fake-ip-filter` 加入对应通配与精确域名，阻断 Fake-IP 与 HTTP 代理代拨 `AAAA`-only 探测站（如 `v6.ipinfo.io` 被代理节点经香港 IPv6 返回）。
