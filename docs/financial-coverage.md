@@ -1,6 +1,6 @@
 # 银行和券商覆盖：按地区与共享服务维护
 
-核查日期：2026-10-17。维护源为 [data/financial-services.yaml](../data/financial-services.yaml)，包含75条机构基线、专用服务和共享入口记录；它不是“75家银行”。所有域名均带来源和适用边界，未登录账户，也未声称已经覆盖每个App的全部后端。
+核查日期：2026-10-17。维护源为 [data/financial-services.yaml](../data/financial-services.yaml)，包含76条机构基线、专用服务和共享入口记录；它不是“76家银行”。所有域名均带来源和适用边界，未登录账户，也未声称已经覆盖每个App的全部后端。
 
 ## 出口结构
 

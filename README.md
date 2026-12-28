@@ -4,7 +4,7 @@
 
 ## 只记这 3 条链接（国内外直连通用）
 
-> 全部走 **jsDelivr（Fastly CDN）**，国内无代理也可直连。若需锁回稳定历史版本秒级回滚，只需把 URL 中的 `@main` 改为对应标签（如 `@v2026.12.05`，见 [CHANGELOG.md](CHANGELOG.md)）。
+> 全部走 **jsDelivr（Fastly CDN）**，国内无代理也可直连。若需锁回稳定历史版本秒级回滚，只需把 URL 中的 `@main` 改为对应标签（如 `@v2026.12.25`，见 [CHANGELOG.md](CHANGELOG.md)）。
 
 | 客户端 / 用途 | 唯一链接 |
 |---|---|
@@ -58,7 +58,7 @@
 | 🤖 AI / X | REJECT | 境外 AI 和 X（独立固定手选，出国切直连时不误伤） |
 | 🛑 广告过滤 | REJECT | 可临时切为海外默认排查误杀 |
 
-已核查 27 家香港银行及主要美/新银行与券商，75 条机构/共享入口记录均带官方来源，详见 [金融覆盖与边界](docs/financial-coverage.md)。不使用独立 Microsoft 规则集，国内微软域名/IP 依赖通用 `cn`/`cn-ip`/`GEOIP,CN` 直连，Copilot 等进入 `🤖 AI / X`。
+已核查 27 家香港银行及主要美/新银行与券商，76 条机构/共享入口记录均带官方来源，详见 [金融覆盖与边界](docs/financial-coverage.md)。不使用独立 Microsoft 规则集，国内微软域名/IP 依赖通用 `cn`/`cn-ip`/`GEOIP,CN` 直连，Copilot 等进入 `🤖 AI / X`。
 
 ## 日常只维护少量源文件
 
@@ -82,7 +82,7 @@
 ## 文档索引
 
 - [各客户端安装与使用手册](docs/setup-guide.md)（Tower / OpenClash / ClashMac / QX / Shadowrocket / Tello）
-- [金融覆盖与边界](docs/financial-coverage.md)（75 条金融记录、共享入口与取证目录 `docs/evidence/`）
+- [金融覆盖与边界](docs/financial-coverage.md)（76 条金融记录、共享入口与取证目录 `docs/evidence/`）
 - [规则架构与演进设计](docs/routing-design.md)
 - [Tailscale 与塔台/OpenClash 协同验收](docs/tailscale.md)
 - [节点出口体检与优选方法](docs/node-quality.md)

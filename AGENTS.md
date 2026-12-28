@@ -10,7 +10,7 @@
 
 | 源文件（改后跑生成器） | 负责内容 | 自动派生的文件（勿手改） |
 |---|---|---|
-| [data/financial-services.yaml](data/financial-services.yaml) | 75 条已核实金融/券商域族与共享入口 | `rules/bank-*.yaml`、`rules/broker-*.yaml`、`rules/finance*.yaml`（运行 `python3 scripts/gen_financial_rules.py`） |
+| [data/financial-services.yaml](data/financial-services.yaml) | 76 条已核实金融/券商域族与共享入口 | `rules/bank-*.yaml`、`rules/broker-*.yaml`、`rules/finance*.yaml`（运行 `python3 scripts/gen_financial_rules.py`） |
 | [tower.yaml](tower.yaml) | Clash/Mihomo 主规则集顺序、18 个 `select` 组与基础 DNS | [tower-qx.yaml](tower-qx.yaml)、[mihomo/openclash-ruleset.conf](mihomo/openclash-ruleset.conf) |
 | [rules/direct.yaml](rules/direct.yaml)、[rules/ipv6-probes.yaml](rules/ipv6-probes.yaml)、[rules/proxy.yaml](rules/proxy.yaml)、[rules/hk.yaml](rules/hk.yaml)、[rules/us.yaml](rules/us.yaml)、[rules/cn-light-extra.yaml](rules/cn-light-extra.yaml)、[rules/crypto.yaml](rules/crypto.yaml)、[rules/ai-x.yaml](rules/ai-x.yaml) | 个人置顶直连/纯 IPv6 探测拦截/代理/港美专项/加密/AI 域名规则 | 全部同步进入 [qx/rules/routing.list](qx/rules/routing.list)、[qx/rules/cn-direct.list](qx/rules/cn-direct.list) |
 | [dns/mihomo.yaml](dns/mihomo.yaml)、[mihomo/tello-udp.yaml](mihomo/tello-udp.yaml) | Mihomo 高级 DNS 策略、`fake-ip-filter` 与 Tello UDP 兜底 | [mihomo/openclash-stability.conf](mihomo/openclash-stability.conf)、[dns/clashmac-travel.yaml](dns/clashmac-travel.yaml)、[mihomo/clashmac-travel.yaml](mihomo/clashmac-travel.yaml)、[shadowrocket/stability.sgmodule](shadowrocket/stability.sgmodule)、[qx/profile.conf](qx/profile.conf)、[qx/profile-cn.conf](qx/profile-cn.conf)、[qx/dns-snippet.conf](qx/dns-snippet.conf) |
